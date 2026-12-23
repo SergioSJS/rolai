@@ -61,6 +61,9 @@ export interface StreamOptions {
   // som toca NATIVO, porque audio de WebView pede foco de audio ao sistema e
   // isso abaixa a musica/podcast de quem estiver ouvindo. Ver DiceSounds.kt.
   sound: boolean;
+  // Pixels livres abaixo da placa de resultado. O overlay do Android poe ali
+  // os botoes "de novo / ajustar / salvar", numa janela propria por cima.
+  foot: number;
   // Codigo da sala (pode vir vazio — a StreamApp mostra mensagem minima).
   room: string;
   // Cor de chroma key em #rrggbb, ou null pra fundo transparente (alpha).
@@ -79,12 +82,15 @@ export function parseStreamParams(search: string): StreamOptions | null {
     raw !== null && CHROMA_COLOR.test(raw) ? `#${raw.replace(/^#/, "").toLowerCase()}` : null;
   const scrimRaw = Number(params.get("scrim") ?? "");
   const scrim = Number.isFinite(scrimRaw) ? Math.min(1, Math.max(0, scrimRaw)) : 0;
+  const footRaw = Number(params.get("foot") ?? "");
+  const foot = Number.isFinite(footRaw) ? Math.min(200, Math.max(0, footRaw)) : 0;
   const scaleRaw = params.get("scale");
   return {
     room,
     chroma,
     styleId: params.get("style") ?? "",
     scrim,
+    foot,
     scale: scaleRaw === null ? 0 : clampDiceScale(scaleRaw),
     quality: params.get("quality") ?? "",
     // Ligado por padrao: quem abre a pagina (OBS, navegador) quer o som.

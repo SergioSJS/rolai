@@ -66,4 +66,10 @@ class StageUrlTest {
         assertEquals(true, url.startsWith("https://meu.example/?stream=1"))
         assertTrue(url, url.contains("room=abcd"))
     }
+
+    @Test
+    fun `foot so entra quando ha espaco a reservar`() {
+        assertEquals(false, DiceStageWindow.streamUrl("", "", "").contains("foot="))
+        assertTrue(DiceStageWindow.streamUrl("", "", "", footDp = 70).contains("&foot=70"))
+    }
 }

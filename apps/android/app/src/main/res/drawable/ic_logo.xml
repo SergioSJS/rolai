@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marca no topo da tela de configuracoes.
+     Gerado por apps/web/scripts/build-icons.mjs. Nao edite a mao. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="#4DD1A5"
+        android:pathData="M20.22,6.86 L7.47,20.83 L25.71,24.53 Z" />
+    <path
+        android:fillColor="#98F3D0"
+        android:pathData="M19.62,6.62 L7.14,20.30 L6.28,7.50 Z" />
+    <path
+        android:fillColor="#1FA87C"
+        android:pathData="M20.83,6.80 L26.29,24.35 L36.61,13.64 Z" />
+    <path
+        android:fillColor="#21AF81"
+        android:pathData="M20.91,6.18 L24.65,2.99 L35.49,12.50 Z" />
+    <path
+        android:fillColor="#67DDB4"
+        android:pathData="M20.23,5.97 L23.49,3.19 L9.32,6.70 Z" />
+    <path
+        android:fillColor="#15825F"
+        android:pathData="M7.44,21.44 L25.59,25.12 L15.41,36.87 Z" />
+    <path
+        android:fillColor="#24B788"
+        android:pathData="M6.58,20.93 L3.36,25.29 L5.84,9.87 Z" />
+    <path
+        android:fillColor="#127052"
+        android:pathData="M6.84,21.59 L3.28,26.42 L14.36,36.14 Z" />
+    <path
+        android:fillColor="#0F5A42"
+        android:pathData="M26.57,24.92 L33.84,32.16 L36.68,14.43 Z" />
+    <path
+        android:fillColor="#0F5A42"
+        android:pathData="M26.17,25.36 L33.45,32.62 L16.20,36.89 Z" />
+</vector>

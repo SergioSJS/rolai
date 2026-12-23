@@ -314,3 +314,49 @@ export function ServerIcon() {
     </svg>
   );
 }
+
+/** Rolagem salva: marcador de página — "guarda este ponto pra eu voltar".
+ * Não é estrela: não há ranking nem favorito, só o que você quis guardar. */
+export function BookmarkIcon() {
+  return (
+    <svg {...MENU}>
+      <path d="M5.6 3.4h8.8v13.2L10 13.2l-4.4 3.4Z" />
+    </svg>
+  );
+}
+
+/** Alca de arrastar. */
+export function GripIcon() {
+  return (
+    <svg {...MENU} strokeWidth={2.4}>
+      <path d="M7.5 5v0M7.5 10v0M7.5 15v0M12.5 5v0M12.5 10v0M12.5 15v0" />
+    </svg>
+  );
+}
+
+/** Icone e cor da rolagem salva, enquanto nada foi escolhido. */
+export function PaletteIcon() {
+  return (
+    <svg {...MENU}>
+      <path d="M10 2.8a7.2 7.2 0 1 0 0 14.4c1 0 1.5-.8 1.1-1.7-.5-1.2.3-2.3 1.6-2.3h1.7c1.6 0 2.8-1.2 2.8-2.9C17.2 6 14 2.8 10 2.8Z" />
+      <path d="M6.5 10v0M8.3 6.6v0M12 6.6v0M14 9.3v0" strokeWidth={2.2} />
+    </svg>
+  );
+}
+
+/** Subir/descer um item da lista. */
+export function ArrowUpIcon() {
+  return (
+    <svg {...MENU}>
+      <path d="M10 15.5v-11M5.4 9 10 4.5 14.6 9" />
+    </svg>
+  );
+}
+
+export function ArrowDownIcon() {
+  return (
+    <svg {...MENU}>
+      <path d="M10 4.5v11M5.4 11l4.6 4.5L14.6 11" />
+    </svg>
+  );
+}

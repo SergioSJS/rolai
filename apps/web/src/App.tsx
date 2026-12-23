@@ -66,6 +66,9 @@ import { MenuBar } from "./components/MenuBar";
 import { Modal } from "./components/Modal";
 import { ServerStatsPanel } from "./components/ServerStatsPanel";
 import { useOnline } from "./useOnline";
+import { useMacros } from "./useMacros";
+import type { Macro, MacroContent } from "./macros";
+import { rememberSource } from "./rollSources";
 
 type ModalKind = "room" | "settings" | "about" | "help" | "stats" | null;
 
@@ -127,6 +130,10 @@ export function App() {
   // Alterna a caixa de sorteio da sidebar entre dado e baralho
   // (specs/08-baralho.md) — dois modos, nunca os dois ao mesmo tempo.
   const [sidebarView, setSidebarView] = useState<"dice" | "deck">("dice");
+
+  const macros = useMacros();
+  const [editingMacro, setEditingMacro] = useState<Macro | null>(null);
+  const [editNonce, setEditNonce] = useState(0);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -312,7 +319,7 @@ export function App() {
   );
 
   const handleRoll = useCallback(
-    (result: RollResult) => {
+    (result: RollResult, source?: MacroContent) => {
       // Freio de mesa: so vale com gente junto (ver rollCooldown.ts). O
       // aviso e a UNICA resposta — engolir o clique sem explicar pareceria
       // travamento.
@@ -328,6 +335,7 @@ export function App() {
         );
         return;
       }
+      if (source) rememberSource(window.localStorage, result.timestamp, source);
       // "você" tambem na propria rolagem: em sala, a dos outros mostra o
       // nome e a nossa mostrava nada — ficava parecendo que so o resultado
       // alheio tem dono. O historico ja usa a mesma palavra.
@@ -383,7 +391,24 @@ export function App() {
   const handleSystemChange = useCallback((next: string) => {
     setSystem(next);
     saveSystem(window.localStorage, next);
+    setEditingMacro(null);
   }, []);
+
+  // Editar uma rolagem salva = abrir o formulario que a rola, preenchido.
+  // Por isso o sistema ativo acompanha: a do Ironsworn so se edita nos
+  // campos do Ironsworn. Notacao livre so precisa sair do roll_under, onde
+  // o compositor pertence ao sistema e salvaria outra coisa.
+  const handleEditMacro = useCallback(
+    (macro: Macro) => {
+      if (macro.kind !== "notation") handleSystemChange(macro.system);
+      else if (profiles.find((p) => p.system === system)?.rollType === "overlay") {
+        handleSystemChange("");
+      }
+      setEditingMacro(macro);
+      setEditNonce((n) => n + 1);
+    },
+    [handleSystemChange, profiles, system],
+  );
 
   const handleThemeChange = useCallback((next: ThemeName) => {
     setTheme(next);
@@ -471,7 +496,7 @@ export function App() {
                 Parte do histórico está oculta — só pra você, a mesa continua vendo tudo.
               </p>
             )}
-            <HistoryList entries={visibleHistory} />
+            <HistoryList entries={visibleHistory} macros={macros} />
           </section>
         </div>
 
@@ -507,10 +532,18 @@ export function App() {
           {sidebarView === "dice" ? (
             // key: trocar de sistema recomeça os inputs do zero
             <RollPanel
-              key={system}
+              // e abrir uma rolagem salva pra editar tambem.
+              key={`${system}:${editNonce}`}
               profile={profiles.find((p) => p.system === system)}
               onRoll={handleRoll}
-              onSystemChange={setSystem}
+              onSystemChange={(next) => {
+                setSystem(next);
+                setEditingMacro(null);
+              }}
+              macros={macros}
+              editing={editingMacro}
+              onEditMacro={handleEditMacro}
+              onEditDone={() => setEditingMacro(null)}
             />
           ) : (
             <DeckPanel
@@ -689,22 +722,22 @@ export function App() {
             </p>
 
             <h3>Notas de versão</h3>
-            <dl className="changelog">
-              {CHANGELOG.map((entry) => (
-                <div key={entry.version} className="changelog-entry">
-                  <dt>
+            {/* So a versao atual nasce aberta: com todas, o "Sobre" passava
+                de 6000px no celular e os creditos ficavam la no fim. */}
+            <div className="changelog">
+              {CHANGELOG.map((entry, index) => (
+                <details key={entry.version} className="changelog-entry" open={index === 0}>
+                  <summary>
                     {entry.version} <span className="changelog-date">{entry.date}</span>
-                  </dt>
-                  <dd>
-                    <ul>
-                      {entry.notes.map((note) => (
-                        <li key={note}>{note}</li>
-                      ))}
-                    </ul>
-                  </dd>
-                </div>
+                  </summary>
+                  <ul>
+                    {entry.notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </details>
               ))}
-            </dl>
+            </div>
 
             <h3>Agradecimentos e Créditos</h3>
             <div className="about-credits">

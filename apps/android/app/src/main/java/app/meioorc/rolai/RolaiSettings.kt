@@ -109,6 +109,20 @@ data class RolaiSettings(
             "madeira" to DiceSlotStyle("#5a3825", "#f4e8c1", "#2d1b11", "wood", "wood", "madeira"),
         )
 
+        /**
+         * Preset que corresponde EXATAMENTE a este estilo, ou null se alguma
+         * cor, textura ou material foi mudado a mao. O `preset` salvo e so o
+         * ultimo atalho usado: a tela dizia "Esmeralda" com o dado vermelho.
+         */
+        fun matchingPreset(style: DiceSlotStyle): String? =
+            PRESET_STYLES.entries.firstOrNull { (_, p) ->
+                p.body.equals(style.body, ignoreCase = true) &&
+                    p.number.equals(style.number, ignoreCase = true) &&
+                    p.outline.equals(style.outline, ignoreCase = true) &&
+                    p.texture == style.texture &&
+                    p.material == style.material
+            }?.key
+
         // Mesma faixa do apps/web (MIN/MAX_DICE_SCALE em settings.ts).
         const val MIN_SCALE_PERCENT = 70
         const val MAX_SCALE_PERCENT = 160
@@ -301,8 +315,12 @@ data class RolaiSettings(
         }
 
         fun save(context: Context, settings: RolaiSettings) {
+            // O padrao fica fora: gravado, prenderia o aparelho ao endereco
+            // de hoje se uma versao futura mudar o dela. null apaga a chave.
+            val webBaseUrl = settings.webBaseUrl.trim().takeIf { it != DEFAULT_WEB_BASE_URL }
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
+                .putString("web_base_url", webBaseUrl)
                 .putString("room_code", settings.roomCode.trim())
                 .putString("player_name", settings.playerName)
                 .putString("notation", settings.notation.trim())
@@ -336,6 +354,18 @@ data class RolaiSettings(
                 .putBoolean("deck_include_jokers", settings.deckIncludeJokers)
                 .putString("deck_removal_mode", settings.deckRemovalMode)
                 .putBoolean("deck_auto_reshuffle", settings.deckAutoReshuffle)
+                .apply()
+        }
+
+        /** Um toque na bolha abre a bandeja (padrao) ou o leque de botoes. */
+        fun isTrayEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean("tray_enabled", true)
+
+        fun setTrayEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("tray_enabled", enabled)
                 .apply()
         }
 

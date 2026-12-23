@@ -4,6 +4,53 @@ Todas as mudanças notáveis neste projeto estão documentadas aqui.
 Formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/)
 e o projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+## [1.6.0] — 2026-12-23
+
+### Adicionado
+- **Rolagens salvas** (`specs/13-rolagens-salvas.md`): dê nome a uma rolagem
+  e repita com um toque. Vale pra notação livre e pra qualquer sistema com os
+  campos preenchidos. Na web, seção acima do painel de rolagem; no Android,
+  mini-bolha nova no botão flutuante e marcador ao lado do ROLAR. Copiar e
+  colar leva a lista entre o navegador e o app. Cada uma pode ter ícone e cor,
+  a ordem muda arrastando, e dá pra salvar direto de uma linha do histórico.
+- **De novo, ajustar e salvar junto do resultado** no botão flutuante do
+  Android.
+- **Bandeja no Android**: um toque na bolha abre um cartão com a última
+  rolagem, os dados de d4 a d100 e as salvas. Dá pra voltar ao leque de
+  botões nas configurações.
+- **Gestos na bolha do Android**: arrastar mostra um X embaixo pra desligar o
+  botão flutuante; segurar abre as configurações.
+
+### Alterado
+- **Ícone novo** em todo lugar: d20 esmeralda calculado a partir da geometria
+  do icosaedro (`npm run build:icons -w @rolai/web`). O do launcher tinha uma
+  faceta torta e o ícone temático do Android 13+ era um hexágono chapado.
+- **Montar rolagem** no leque do Android ganhou ícone de dado; a engrenagem
+  sugeria configurações.
+- **Configurações do Android redesenhadas**: um cartão por seção com o valor
+  atual no cabeçalho, Sala no topo, os três dados como seletor de cor e a
+  paleta inteira à vista (metade das cores ficava fora da tela).
+- **Preferências na web**: a prévia dos dados virou o próprio seletor de cor, e
+  no "Sobre" só a versão atual nasce aberta.
+
+### Corrigido
+- **App Android fechando sozinho** segundos depois de desligar o botão
+  flutuante com um resultado ainda na tela.
+- **Configurações do Android desfazendo o que a bolha fez**: trocar de sistema
+  ou sair da sala pela bolha voltava atrás ao abrir a tela de configurações.
+- **Endereço web do "Avançado"** no Android não ficava salvo.
+- **Dado caindo duas vezes no Android** depois de mudar a aparência dele com
+  uma sala aberta.
+- **Seletor de regras cortado** nas Preferências da web em tela de celular.
+- **Estilo errado no Android**: dizia "Esmeralda" com o dado de outra cor.
+  Cor mudada à mão agora aparece como "Personalizado".
+- **Cores perdidas no Android**: escolher um estilo e trocar de dado podia
+  reaplicar o preset por cima das cores escolhidas à mão no outro dado.
+- **Botão flutuante voltava pro lugar errado**: abrir e fechar um cartão com
+  a bolha encostada na direita ou embaixo a deixava no meio da tela.
+
 ## [1.5.0] — 2026-08-21
 
 ### Adicionado

@@ -20,6 +20,10 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@v3
+        with:
+          # O padrao da acao inclui "tools", pacote que o Google tirou do
+          # repositorio: o passo morria antes de compilar.
+          packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
 
       # A chave de assinatura e OPCIONAL. Com os secrets presentes sai um APK

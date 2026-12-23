@@ -1,6 +1,6 @@
 {
   "name": "@rolai/web",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "test": "vitest run",
     "preview": "vite preview",
     "build:stage": "vite build && node scripts/install-stage.mjs",
+    "build:icons": "node scripts/build-icons.mjs",
     "coverage": "vitest run --coverage",
     "e2e": "playwright test"
   },

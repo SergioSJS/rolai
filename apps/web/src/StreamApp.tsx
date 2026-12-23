@@ -326,7 +326,11 @@ export function StreamApp({ options }: { options: StreamOptions }) {
           )}
         </div>
       )}
-      <div className="stage-overlay" ref={overlayRef}>
+      <div
+        className="stage-overlay"
+        ref={overlayRef}
+        style={options.foot > 0 ? { paddingBottom: `calc(2rem + ${options.foot}px)` } : undefined}
+      >
         {shown !== null && (
           <div key={shown.seq} className="stream-result">
             <ResultDisplay

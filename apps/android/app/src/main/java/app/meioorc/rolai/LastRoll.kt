@@ -23,8 +23,18 @@ object LastRoll {
         /** Notação crua do compositor ("2d6+1"). */
         data class Notation(val notation: String) : Action
 
-        /** Profile com os campos preenchidos no painel. */
-        data class Profile(val system: String, val inputsJson: String) : Action
+        /**
+         * Profile com os campos preenchidos no painel.
+         *
+         * @param forced saiu do Forçar. Nem todo sistema deixa isso escrito
+         *   nos campos (`push_*` so existe no Forbidden Lands), entao quem
+         *   sabe e quem rolou.
+         */
+        data class Profile(
+            val system: String,
+            val inputsJson: String,
+            val forced: Boolean = false,
+        ) : Action
 
         /**
          * Profile "overlay" (roll_under): a notação vem do compositor e o

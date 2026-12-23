@@ -1,26 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Foreground do adaptive icon: o d20 dentro da zona segura (66dp de 108dp).
-     O group escala/centraliza o vetor de 24 pra 108. -->
+<!-- d20 esmeralda dentro da zona segura (66dp de 108dp).
+     Gerado por apps/web/scripts/build-icons.mjs. Nao edite a mao. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:scaleX="2.6"
-        android:scaleY="2.6"
-        android:translateX="22.8"
-        android:translateY="22.8">
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M12,1.4 L22,7.1 L22,16.9 L12,22.6 L2,16.9 L2,7.1 Z" />
-        <path
-            android:fillColor="#0C3527"
-            android:fillAlpha="0.55"
-            android:pathData="M12,5.6 L17.3,16.1 L6.7,16.1 Z" />
-        <path
-            android:fillColor="#0C3527"
-            android:fillAlpha="0.3"
-            android:pathData="M2,7.1 L6.7,16.1 L2,16.9 Z M22,7.1 L17.3,16.1 L22,16.9 Z M12,1.4 L17.3,16.1 L12,5.6 Z" />
-    </group>
+    <path
+        android:fillColor="#04150F"
+        android:pathData="M26.41,64.41 L31.39,33.41 L61.49,25.97 L81.59,43.59 L76.61,74.59 L46.51,82.03 Z" />
+    <path
+        android:fillColor="#4DD1A5"
+        android:pathData="M54.29,33.49 L34.45,55.23 L62.84,60.99 Z" />
+    <path
+        android:fillColor="#98F3D0"
+        android:pathData="M53.10,33.01 L33.80,54.17 L32.47,34.38 Z" />
+    <path
+        android:fillColor="#1FA87C"
+        android:pathData="M55.51,33.39 L63.98,60.63 L80.01,44.00 Z" />
+    <path
+        android:fillColor="#21AF81"
+        android:pathData="M55.67,32.15 L61.34,27.31 L77.77,41.72 Z" />
+    <path
+        android:fillColor="#67DDB4"
+        android:pathData="M54.31,31.73 L59.02,27.71 L38.56,32.77 Z" />
+    <path
+        android:fillColor="#15825F"
+        android:pathData="M34.40,56.45 L62.59,62.16 L46.79,80.42 Z" />
+    <path
+        android:fillColor="#24B788"
+        android:pathData="M32.68,55.43 L27.94,61.86 L31.59,39.13 Z" />
+    <path
+        android:fillColor="#127052"
+        android:pathData="M33.21,56.74 L27.77,64.12 L44.67,78.94 Z" />
+    <path
+        android:fillColor="#0F5A42"
+        android:pathData="M64.55,61.77 L75.76,72.93 L80.15,45.59 Z" />
+    <path
+        android:fillColor="#0F5A42"
+        android:pathData="M63.75,62.65 L74.99,73.85 L48.35,80.45 Z" />
 </vector>

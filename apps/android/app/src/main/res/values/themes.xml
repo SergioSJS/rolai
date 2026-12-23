@@ -13,16 +13,143 @@
         <item name="android:colorButtonNormal">#1D9E75</item>
     </style>
 
-    <!-- Cabecalho de secao (verde, caixa alta, espacamento de letra). -->
-    <style name="Rolai.SectionHeader" parent="">
+    <!-- So da tela de configuracoes: o Theme.Rolai acima e do aplicativo
+         inteiro, e o overlay pinta os proprios botoes e campos. -->
+    <style name="Theme.Rolai.Settings">
+        <item name="android:buttonStyle">@style/Rolai.Button.Secondary</item>
+        <item name="android:editTextStyle">@style/Rolai.Field</item>
+        <item name="android:spinnerStyle">@style/Rolai.Spinner</item>
+    </style>
+
+    <style name="Rolai.Button" parent="android:Widget.Material.Button">
+        <item name="android:background">@drawable/bg_button</item>
+        <item name="android:backgroundTint">@null</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="Rolai.Button.Secondary">
+        <item name="android:background">@drawable/bg_button_secondary</item>
+        <item name="android:textColor">#8FE8C8</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="Rolai.Field" parent="android:Widget.Material.EditText">
+        <item name="android:background">@drawable/bg_field</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:textColor">#E8ECF0</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="Rolai.Spinner" parent="android:Widget.Material.Spinner">
+        <item name="android:background">@drawable/bg_spinner</item>
+        <item name="android:popupBackground">@drawable/bg_popup</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">40dp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <!-- Secao = cartao com cabecalho clicavel + corpo que recolhe (ver
+         setupCollapsible em SettingsActivity.kt). O cabecalho mostra o valor
+         atual embaixo do titulo: da pra conferir tudo sem abrir nada. -->
+    <style name="Rolai.Card" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">28dp</item>
-        <item name="android:textSize">12sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0.12</item>
-        <item name="android:textColor">#25C48F</item>
-        <item name="android:textAllCaps">true</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/bg_card</item>
+    </style>
+
+    <style name="Rolai.CardHeader" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">68dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:background">@drawable/bg_card_header</item>
+    </style>
+
+    <style name="Rolai.CardIcon" parent="">
+        <item name="android:layout_width">24dp</item>
+        <item name="android:layout_height">24dp</item>
+        <item name="android:layout_marginEnd">16dp</item>
+        <item name="android:tint">#25C48F</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="Rolai.CardTitles" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="Rolai.CardTitle" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">#E8ECF0</item>
+    </style>
+
+    <!-- Texto cinza de apoio: valor atual no cabecalho e explicacoes. -->
+    <style name="Rolai.Hint" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+        <item name="android:textColor">#9AA6B2</item>
+    </style>
+
+    <style name="Rolai.CardSummary" parent="Rolai.Hint">
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="Rolai.Chevron" parent="">
+        <item name="android:layout_width">24dp</item>
+        <item name="android:layout_height">24dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:src">@drawable/ic_expand</item>
+        <item name="android:tint">#8B95A1</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="Rolai.CardBody" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingBottom">18dp</item>
+    </style>
+
+    <!-- Interruptor de linha inteira, com alvo de toque de 48dp. -->
+    <style name="Rolai.SwitchRow" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">#E8ECF0</item>
+        <item name="android:textSize">15sp</item>
     </style>
 
     <!-- Rotulo de campo (cinza discreto acima do controle). -->
@@ -30,44 +157,23 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">14dp</item>
+        <item name="android:layout_marginBottom">6dp</item>
         <item name="android:textSize">13sp</item>
-        <item name="android:textColor">#8B95A1</item>
+        <item name="android:textColor">#9AA6B2</item>
     </style>
 
-    <!-- Variante do cabecalho de secao pra dentro da linha clicavel
-         (Rolai.SectionGroupHeader): ocupa o espaco que sobra (empurra o
-         chevron pra ponta) e nao duplica a margem, que ja esta na linha. -->
-    <style name="Rolai.SectionHeader.Inline">
+    <!-- Uma das opcoes de um grupo lado a lado. -->
+    <style name="Rolai.Choice" parent="">
         <item name="android:layout_width">0dp</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:layout_marginTop">0dp</item>
-    </style>
-
-    <!-- Linha clicavel que abre/fecha um grupo de configuracoes (ver
-         setupCollapsible em SettingsActivity.kt). A tela cresceu campo a
-         campo ao longo de varias specs; sem colapsar, rolar ate Sala ou
-         Avancado significa passar por Aparencia do dado inteira toda vez. -->
-    <style name="Rolai.SectionGroupHeader" parent="">
-        <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">28dp</item>
-        <item name="android:orientation">horizontal</item>
-        <item name="android:gravity">center_vertical</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/bg_choice</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
-        <item name="android:paddingTop">4dp</item>
-        <item name="android:paddingBottom">4dp</item>
-        <item name="android:background">?android:attr/selectableItemBackground</item>
-    </style>
-
-    <!-- Seta de expandido/colapsado — texto puro (▾/▸) trocado em runtime,
-         sem drawable novo pra um glifo so. -->
-    <style name="Rolai.Chevron" parent="">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">#25C48F</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">#E8ECF0</item>
+        <item name="android:textSize">13sp</item>
     </style>
 
     <!-- Dialogo da roda de cores: o builder da colorpickerview herda de

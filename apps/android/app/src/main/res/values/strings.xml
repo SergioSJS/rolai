@@ -5,7 +5,6 @@
     <string name="settings_title">rolai — configurações</string>
     <string name="open_app">Abrir o rolai.app</string>
 
-    <string name="overlay_toggle">Ativar botão flutuante</string>
     <string name="overlay_permission_explain">Ao ativar, o Android abre a tela de permissão "Exibir sobre outros apps". O botão só aparece depois dessa permissão.</string>
 
     <string name="room_code_label">Código da sala (opcional)</string>
@@ -37,8 +36,8 @@
     <string name="system_label">Sistema de regras</string>
     <string name="system_none">Notação livre (sem sistema)</string>
     <string name="inputs_label">Parâmetros do sistema (JSON)</string>
-    <string name="server_label">Servidor (avançado)</string>
-    <string name="web_label">Endereço do app (avançado)</string>
+    <string name="server_label">Servidor</string>
+    <string name="web_label">Endereço do app</string>
 
     <string name="notification_channel_name">Botão flutuante</string>
     <string name="notification_text">Botão flutuante ativo — toque para abrir as configurações</string>
@@ -54,6 +53,49 @@
     <string name="overlay_notation_hint">ou digite: 2d6+3, 4dF…</string>
     <string name="overlay_history_title">histórico</string>
     <string name="overlay_history_empty">sem rolagens ainda</string>
+    <string name="overlay_macros_title">rolagens salvas</string>
+    <string name="overlay_macros_empty">Monte uma rolagem e toque no marcador ao lado de ROLAR. Ela aparece aqui, a um toque.</string>
+    <string name="overlay_macros_compose">montar rolagem</string>
+    <string name="overlay_macros_organize">organizar</string>
+    <string name="overlay_macros_done">pronto</string>
+    <string name="overlay_macros_edit">editar</string>
+    <string name="overlay_macros_delete">apagar</string>
+    <string name="overlay_macros_delete_confirm">apagar?</string>
+    <string name="overlay_macros_unavailable">sistema indisponível nesta versão</string>
+    <string name="overlay_macro_save">salvar</string>
+    <string name="overlay_macro_update">atualizar</string>
+    <string name="overlay_macro_save_new">salvar nova</string>
+    <!-- %1$s = nome da rolagem salva. -->
+    <string name="overlay_macro_saved">“%1$s” salva</string>
+    <!-- %1$s = nome com que ela já está na lista. -->
+    <string name="overlay_macro_already">já está salva como “%1$s”</string>
+    <string name="overlay_macro_rename">dar nome</string>
+    <string name="result_again">de novo</string>
+    <string name="result_adjust">ajustar</string>
+    <string name="result_save">salvar</string>
+    <string name="overlay_closed_hint">Botão desligado. Pra ligar de novo, abra o Rolaí.</string>
+    <string name="overlay_macro_full">Limite de rolagens salvas atingido. Apague alguma antes.</string>
+    <string name="overlay_macro_too_long">Rolagem longa demais pra salvar.</string>
+    <!-- %1$s = rótulo do campo vazio (ex.: CD). -->
+    <string name="overlay_macro_missing">Preencha “%1$s” antes de salvar.</string>
+    <string name="section_macros">Rolagens salvas</string>
+    <string name="macros_hint">Elas ficam no marcador do botão flutuante. Pra trazer do rolai.app (ou levar pra lá): em um lado toque em copiar, no outro em colar.</string>
+    <string name="macros_copy">Copiar todas</string>
+    <string name="macros_paste">Colar</string>
+    <string name="macros_copied">rolagens copiadas</string>
+    <string name="macros_none">Nenhuma rolagem salva ainda</string>
+    <string name="macros_paste_invalid">o que está copiado não é uma lista de rolagens do Rolaí</string>
+    <string name="macros_paste_nothing_new">você já tinha todas essas rolagens</string>
+    <!-- %1$d = quantas ficaram de fora, %2$d = limite. -->
+    <string name="macros_paste_full">sem espaço pra mais %1$d: o limite é %2$d</string>
+    <plurals name="macros_count">
+        <item quantity="one">%d rolagem salva</item>
+        <item quantity="other">%d rolagens salvas</item>
+    </plurals>
+    <plurals name="macros_imported">
+        <item quantity="one">%d rolagem importada</item>
+        <item quantity="other">%d rolagens importadas</item>
+    </plurals>
     <string name="overlay_action_clear">limpar</string>
     <string name="overlay_action_settings">config</string>
     <string name="overlay_action_open_app">abrir app</string>
@@ -66,10 +108,12 @@
     <string name="overlay_room_leave">sair da sala</string>
     <string name="overlay_room_copy_link">copiar link</string>
     <string name="label_dice_preset">Estilo</string>
+    <string name="tray_switch">Abrir em bandeja</string>
+    <string name="tray_hint">Um toque na bolha abre um cartão com a última rolagem, os dados e as salvas. Desligado, abre o leque de botões.</string>
     <string name="section_general">Botão flutuante</string>
     <string name="section_room">Sala</string>
-    <string name="section_quickroll">Padrão de rolagem</string>
-    <string name="section_values">Valores padrão</string>
+    <string name="section_quickroll">Rolagem padrão</string>
+    <string name="section_values">Valores do sistema</string>
     <string name="section_deck">Baralho de cartas</string>
     <string name="deck_include_jokers">Incluir curingas (54 cartas)</string>
     <string name="deck_removal_mode">Modo de leitura (carta volta ao monte)</string>
@@ -93,7 +137,6 @@
     <string name="section_quality">Qualidade e desempenho</string>
     <string name="label_quality">Nível visual (3D / 2D)</string>
     <string name="label_quality_explain">Ajusta o nível visual e o desempenho 3D tanto para os dados quanto para o baralho de cartas.</string>
-    <string name="settings_subtitle">configurações</string>
     <string name="label_color_body">Cor do corpo</string>
     <string name="label_color_number">Cor do número</string>
     <string name="label_color_outline">Cor do contorno</string>
@@ -101,9 +144,24 @@
     <string name="label_material">Material</string>
     <string name="label_harmony">Combinar automaticamente</string>
     <string name="label_harmony_explain">O número e o contorno saem da cor do corpo, com contraste garantido. Escolher um deles à mão desliga.</string>
-    <string name="label_dice_slots">Slots de Cores</string>
-    <string name="slot_1_label">1 · Primário</string>
-    <string name="slot_2_label">2 · Secundário</string>
-    <string name="slot_3_label">3 · Terciário</string>
-    <string name="slot_hint">Notação: use 1[3d6], 2[2d6] ou 3[1d6] para misturar cores na mesma rolagem.</string>
+    <string name="slot_1_label">Primário</string>
+    <string name="slot_2_label">Secundário</string>
+    <string name="slot_3_label">Terciário</string>
+    <string name="slot_hint">Toque num dado pra mudar a cor dele. Pra misturar cores numa rolagem, escreva 1[3d6]+2[2d6].</string>
+    <string name="preset_custom">Personalizado</string>
+    <string name="label_colors">Cores</string>
+    <string name="color_target_body">Corpo</string>
+    <string name="color_target_number">Número</string>
+    <string name="color_target_outline">Contorno</string>
+    <string name="color_wheel">Escolher outra cor na roda</string>
+    <string name="overlay_hint_ready">O dado fica por cima de qualquer app. Toque nele pra abrir as opções.</string>
+    <string name="section_open">aberta</string>
+    <string name="section_closed">fechada</string>
+    <!-- Resumos no cabeçalho dos cartões. %1$s = estilo, %2$d = tamanho. -->
+    <string name="summary_appearance">%1$s, tamanho %2$d%%</string>
+    <string name="summary_deck_plain">52 cartas</string>
+    <string name="summary_deck_jokers">54 cartas, com curingas</string>
+    <string name="summary_deck_permanent">, carta puxada sai do monte</string>
+    <string name="summary_deck_returns">, carta puxada volta ao monte</string>
+    <string name="summary_advanced">Servidor e endereço do app</string>
 </resources>

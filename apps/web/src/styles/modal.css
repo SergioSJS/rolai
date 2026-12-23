@@ -130,12 +130,20 @@
   gap: 0.75rem 0.9rem;
 }
 
+/* min-width: 0 — sem isto o <select> fica da largura da opcao MAIS LONGA
+   ("Call of Cthulhu…") e estoura o modal no celular. */
 .settings-row > label {
   flex: 1 1 14rem;
+  min-width: 0;
+}
+
+/* Corpo, numero e contorno sempre lado a lado, inclusive no celular. */
+.color-row {
+  flex-wrap: nowrap;
 }
 
 .settings-row > .color-field {
-  flex: 1 1 7rem;
+  flex: 1 1 0;
 }
 
 .color-field input[type="color"] {
@@ -145,90 +153,47 @@
   cursor: pointer;
 }
 
-/* Navegação por slots de dados (1, 2, 3) em Preferências */
-.dice-slots-nav {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.dice-slot-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.4rem 0.75rem;
-  background: var(--panel-subtle, rgba(255, 255, 255, 0.05));
-  border: 1px solid var(--panel-border, rgba(255, 255, 255, 0.1));
-  border-radius: 6px;
-  color: var(--text-muted, #94a3b8);
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.dice-slot-btn:hover {
-  background: var(--panel-border, rgba(255, 255, 255, 0.1));
-  color: var(--text, #f8fafc);
-}
-
-.dice-slot-btn.is-active {
-  background: var(--accent-subtle, rgba(56, 189, 248, 0.15));
-  border-color: var(--accent, #38bdf8);
-  color: var(--text, #f8fafc);
-  font-weight: 600;
-}
-
-.dice-slot-indicator {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  display: inline-block;
-}
-
-.die-preview-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  transition: transform 0.15s ease;
-}
-
-.die-preview-container:hover {
-  transform: translateY(-2px);
-}
-
-.die-preview-slot-badge {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--text-muted, #94a3b8);
-  background: rgba(0, 0, 0, 0.5);
-  padding: 0.1rem 0.4rem;
-  border-radius: 4px;
-}
-
-/* Previa dos dados: mesa de feltro com dados nas cores/textura reais. */
+/* Previa dos dados: mesa de feltro com dados nas cores/textura reais. Cada
+   dado e o botao que escolhe qual das tres cores os campos abaixo editam. */
 .dice-preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.4rem;
-  height: 8.5rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.6rem;
   border-radius: 12px;
   background:
     radial-gradient(140% 120% at 50% 0%, rgba(29, 158, 117, 0.16) 0%, transparent 55%),
     #0e2a20;
   border: 1px solid var(--panel-border);
-  overflow: hidden;
+}
+
+.die-slot {
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.9rem 0.25rem 0.6rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  /* Feltro sempre escuro, em qualquer tema: texto claro fixo. */
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.82rem;
+}
+
+.die-slot:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.die-slot[aria-selected="true"] {
+  background: rgba(37, 196, 143, 0.14);
+  border-color: #25c48f;
+  color: #fff;
 }
 
 .die-preview {
   position: relative;
-  width: 4rem;
-  height: 4rem;
-  border-radius: 14px;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -236,12 +201,6 @@
     inset 0 2px 6px rgba(255, 255, 255, 0.28),
     inset 0 -3px 6px rgba(0, 0, 0, 0.35),
     0 8px 16px rgba(0, 0, 0, 0.45);
-}
-
-.die-preview-small {
-  width: 2.9rem;
-  height: 2.9rem;
-  border-radius: 11px;
 }
 
 /* A mesma imagem .webp estampada no dado 3D, multiplicada sobre a cor. */
@@ -258,12 +217,8 @@
 .die-preview-num {
   position: relative;
   font-family: var(--mono);
-  font-size: 1.5rem;
+  font-size: 1.35rem;
   font-weight: 800;
-}
-
-.die-preview-small .die-preview-num {
-  font-size: 1.1rem;
 }
 
 .dice-preview-hint {

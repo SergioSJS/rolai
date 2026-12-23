@@ -14,13 +14,20 @@
 //   lado pra um d6 solto sem trocar de sistema.
 
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { RollResult, SystemProfile } from "@rolai/rules-engine";
 import { rollFromNotation, rollFromOverlay, rollFromProfile } from "../roll";
 import { isYzeSystem, planYzePush } from "../yzePush";
 import { isTrophy, planTrophyPush } from "../trophyPush";
+import { assertRollable, contentOf, macroInputs, suggestName } from "../macros";
+import type { Macro, MacroContent } from "../macros";
+import type { MacroLook } from "../macroLook";
+import type { MacroStore } from "../useMacros";
+import { getProfile } from "../profiles";
 import { ComposerBar } from "./ComposerBar";
 import { PushIcon, RollIcon, TimesIcon } from "./Glyphs";
+import { MacroBar } from "./MacroBar";
+import { SaveMacro } from "./SaveMacro";
 import { StepperInput } from "./StepperInput";
 
 export const INFAERNUM_ACTIONS = [
@@ -36,9 +43,18 @@ export function isInfaernum(system?: string): boolean {
 interface RollPanelProps {
   // undefined = notacao livre
   profile?: SystemProfile | undefined;
-  onRoll: (result: RollResult) => void;
+  // `source`: o que foi rolado, pra poder salvar depois pelo historico.
+  // Ausente numa rolagem forcada, que so existe em cima da anterior.
+  onRoll: (result: RollResult, source?: MacroContent) => void;
   onSystemChange?: ((system: string) => void) | undefined;
   disabled?: boolean;
+  // Rolagens salvas (specs/13). Ausente = painel sem a secao.
+  macros?: MacroStore | undefined;
+  // Rolagem salva aberta pra edicao: pre-preenche o formulario que a rola.
+  // Lida na montagem — quem abre outra pra editar troca a `key` do painel.
+  editing?: Macro | null | undefined;
+  onEditMacro?: ((macro: Macro) => void) | undefined;
+  onEditDone?: (() => void) | undefined;
 }
 
 // Select ja entra com a primeira opcao escolhida; number usa o "default"
@@ -220,13 +236,22 @@ export function RollPanel({
   onRoll,
   onSystemChange,
   disabled,
+  macros,
+  editing = null,
+  onEditMacro,
+  onEditDone,
 }: RollPanelProps) {
   const isOverlay = profile?.rollType === "overlay";
   const infaernum = profile ? isInfaernum(profile.system) : false;
-  const [rawInputs, setRawInputs] = useState<Record<string, string>>(() =>
-    defaultInputs(profile),
+  const [rawInputs, setRawInputs] = useState<Record<string, string>>(() => ({
+    ...(profile && editing && "inputs" in editing
+      ? macroInputs(profile, editing.inputs)
+      : defaultInputs(profile)),
+  }));
+  const [notation, setNotation] = useState(
+    editing && "notation" in editing ? editing.notation : "2d6",
   );
-  const [notation, setNotation] = useState("2d6");
+  const [macroError, setMacroError] = useState<string | null>(null);
 
   // Ultima rolagem DESTE painel com ESTE profile — a base do "Forçar" do
   // Year Zero. E o resultado proprio de proposito: em sala, `lastResult` do
@@ -246,6 +271,7 @@ export function RollPanel({
   // o pool velho, em silencio — a familia de bug do AGENTS.md).
   async function runProfileRoll(
     inputs: Record<string, string>,
+    pushed = false,
   ): Promise<RollResult | null> {
     if (!profile) return null;
     setProfileError(null);
@@ -253,7 +279,8 @@ export function RollPanel({
     try {
       const result = await rollFromProfile(profile, inputs);
       setLastOwn(result);
-      onRoll(result);
+      if (pushed) onRoll(result);
+      else onRoll(result, { kind: "profile", system: profile.system, inputs });
       return result;
     } catch (err) {
       setProfileError(err instanceof Error ? err.message : String(err));
@@ -296,12 +323,76 @@ export function RollPanel({
           profile && isOverlay
             ? await rollFromOverlay(profile, notation, rawInputs)
             : rollFromNotation(notation);
-        onRoll(result);
+        onRoll(result, freeContent);
       }
     } catch (err) {
       setFreeError(err instanceof Error ? err.message : String(err));
     } finally {
       setFreeRolling(false);
+    }
+  }
+
+  // Outra rolagem tomou o formulario. Edicao aberta termina aqui: "Atualizar"
+  // gravaria os valores desta por cima da que estava sendo editada.
+  function fillForm(inputs: Record<string, string>) {
+    if (editing) onEditDone?.();
+    setRawInputs(() => inputs);
+  }
+
+  // Rolagem salva: mesmos caminhos dos botoes Rolar, com os valores dela.
+  async function runMacro(macro: Macro) {
+    setMacroError(null);
+    try {
+      if (macro.kind === "notation") {
+        onRoll(rollFromNotation(macro.notation), contentOf(macro));
+        return;
+      }
+      const target = macro.system === profile?.system ? profile : getProfile(macro.system);
+      if (!target) throw new Error("sistema indisponível");
+      const inputs = macroInputs(target, macro.inputs);
+      if (macro.kind === "overlay") {
+        onRoll(await rollFromOverlay(target, macro.notation, inputs), contentOf(macro));
+        return;
+      }
+      if (target === profile) {
+        // O formulario acompanha: o Forçar recalcula o pool a partir dos
+        // campos MAIS a ultima rolagem, e com os campos de antes ele
+        // empurraria uma rolagem que nao aconteceu.
+        setPushHint(null);
+        fillForm(inputs);
+        await runProfileRoll(inputs);
+        return;
+      }
+      onRoll(await rollFromProfile(target, inputs), contentOf(macro));
+    } catch (err) {
+      setMacroError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  // O que cada formulario salvaria agora.
+  const profileContent: MacroContent | null = profile
+    ? { kind: "profile", system: profile.system, inputs: rawInputs }
+    : null;
+  const freeContent: MacroContent =
+    profile && isOverlay
+      ? { kind: "overlay", system: profile.system, notation: notation.trim(), inputs: rawInputs }
+      : { kind: "notation", notation: notation.trim() };
+
+  function saveMacro(
+    content: MacroContent,
+    name: string,
+    look: MacroLook,
+    id: string | null,
+  ): string | null {
+    if (!macros) return null;
+    try {
+      assertRollable(content, profile);
+      // Apagada enquanto era editada: guarda como nova, em vez de dizer
+      // "salva" sem ter salvo nada.
+      if (id !== null && macros.update(id, name, content, look)) return null;
+      return macros.add(name, content, look) ? null : "Limite de rolagens salvas atingido.";
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
     }
   }
 
@@ -336,10 +427,10 @@ export function RollPanel({
 
   async function handlePush() {
     if (yzePush !== null) {
-      setRawInputs(() => yzePush.inputs);
+      fillForm(yzePush.inputs);
       const travados = yzePush.sucessosTravados;
       const rerrolados = yzePush.dadosRerrolados;
-      const result = await runProfileRoll(yzePush.inputs);
+      const result = await runProfileRoll(yzePush.inputs, true);
       if (result === null) return;
       setPushHint(
         `Forçou: ${travados} ${travados === 1 ? "sucesso garantido" : "sucessos garantidos"}, ` +
@@ -351,8 +442,8 @@ export function RollPanel({
         escuros: String(trophyPush["escuros"]),
         ruina: String(trophyPush["ruina"]),
       };
-      setRawInputs(() => inputsStr);
-      const result = await runProfileRoll(inputsStr);
+      fillForm(inputsStr);
+      const result = await runProfileRoll(inputsStr, true);
       if (result === null) return;
       setPushHint(
         `Forçou: +1 dado escuro (${trophyPush["escuros"]} ${
@@ -362,8 +453,40 @@ export function RollPanel({
     }
   }
 
+  // Marcador ao lado do Rolar, quando ha onde guardar.
+  function withSave(
+    button: ReactNode,
+    content: MacroContent,
+    label: string,
+    cannotSave: boolean,
+  ): ReactNode {
+    if (!macros) return button;
+    return (
+      <SaveMacro
+        label={label}
+        suggestedName={suggestName(content, profile)}
+        editing={editing?.kind === content.kind ? editing : null}
+        disabled={cannotSave}
+        onSave={(name, look, id) => saveMacro(content, name, look, id)}
+        onCancelEdit={() => onEditDone?.()}
+      >
+        {button}
+      </SaveMacro>
+    );
+  }
+
   return (
     <div className="roll-panel-stack">
+      {macros && (
+        <MacroBar
+          store={macros}
+          profileFor={getProfile}
+          onRun={(macro) => void runMacro(macro)}
+          onEdit={(macro) => onEditMacro?.(macro)}
+          disabled={disabled === true || profileRolling}
+          error={macroError}
+        />
+      )}
       {twoForms && (
         <form className="panel roll-panel" onSubmit={handleProfileSubmit}>
           {infaernum && onSystemChange !== undefined && (
@@ -388,15 +511,20 @@ export function RollPanel({
             rawInputs={rawInputs}
             setRawInputs={setRawInputs}
           />
-          <button
-            type="submit"
-            className="roll-button"
-            aria-label="Rolar sistema"
-            disabled={disabled || profileRolling}
-          >
-            <RollIcon />
-            Rolar
-          </button>
+          {withSave(
+            <button
+              type="submit"
+              className="roll-button"
+              aria-label="Rolar sistema"
+              disabled={disabled || profileRolling}
+            >
+              <RollIcon />
+              Rolar
+            </button>,
+            profileContent!,
+            "Salvar rolagem do sistema",
+            false,
+          )}
           {canPush && (
             <button
               type="button"
@@ -427,15 +555,20 @@ export function RollPanel({
           />
         )}
         <ComposerBar notation={notation} onChange={setNotation} />
-        <button
-          type="submit"
-          className="roll-button"
-          aria-label={twoForms ? "Rolar dados" : undefined}
-          disabled={disabled || freeRolling || notationEmpty}
-        >
-          <RollIcon />
-          Rolar
-        </button>
+        {withSave(
+          <button
+            type="submit"
+            className="roll-button"
+            aria-label={twoForms ? "Rolar dados" : undefined}
+            disabled={disabled || freeRolling || notationEmpty}
+          >
+            <RollIcon />
+            Rolar
+          </button>,
+          freeContent,
+          twoForms ? "Salvar dados" : "Salvar rolagem",
+          notationEmpty,
+        )}
         {freeError !== null && <p className="error">{freeError}</p>}
       </form>
     </div>

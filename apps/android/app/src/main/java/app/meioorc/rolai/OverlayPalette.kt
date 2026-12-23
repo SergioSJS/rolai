@@ -25,6 +25,9 @@ internal object OverlayPalette {
     val BORDER = Color.argb(0x1A, 0xFF, 0xFF, 0xFF)
     val CHIP = Color.argb(0x14, 0xFF, 0xFF, 0xFF)
 
+    /** [CHIP] ja misturado com [FAN_BG], sem transparencia. */
+    val ROW_SOLID = Color.rgb(0x23, 0x3B, 0x33)
+
     /** Ripple esverdeado: o branco puro sumia sobre o painel escuro. */
     val RIPPLE = Color.argb(0x66, 0x25, 0xC4, 0x8F)
 
