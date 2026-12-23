@@ -79,6 +79,11 @@ verdade — feito pra Browser Source. `&chroma=rrggbb` troca por chroma key, e
 `&style=`, `&scale=`, `&quality=` ajustam a aparência sem depender do
 localStorage do navegador (é assim que o overlay Android configura o palco).
 
+## Embutir em outro site
+
+O rolai.app funciona dentro de um `<iframe>`, com ou sem sala. Exemplo e
+detalhes em [docs/deployment.md](docs/deployment.md#rolaí-dentro-de-um-iframe).
+
 ## Agradecimentos e Créditos
 
 O Rolaí é construído sobre excelentes recursos e bibliotecas abertas:

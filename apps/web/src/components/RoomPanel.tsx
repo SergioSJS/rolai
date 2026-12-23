@@ -17,6 +17,7 @@ import {
   clampDiceScale,
 } from "../settings";
 import { customCodeIssue } from "../room/code";
+import { copyText } from "../clipboard";
 import { ttlPhrase, useRoomTtl } from "../roomTtl";
 import { PlayerTag } from "./PlayerTag";
 
@@ -56,6 +57,8 @@ export function RoomPanel({
   // Motivo da recusa do codigo escolhido, mostrado so depois de tentar —
   // reclamar enquanto a pessoa digita e ruido.
   const [codeIssue, setCodeIssue] = useState<string | null>(null);
+  const [copied, setCopied] = useState<{ link: string; ok: boolean } | null>(null);
+  const copyLink = async (link: string) => setCopied({ link, ok: await copyText(link) });
   // Tamanho do dado no link do OBS. Independente das Preferencias gerais —
   // a Browser Source do OBS abre com localStorage proprio (vazio), entao sem
   // isso o `scale` que a pessoa configurou aqui no navegador nunca chega la.
@@ -181,7 +184,7 @@ export function RoomPanel({
         <button
           type="button"
           className="button-secondary"
-          onClick={() => void navigator.clipboard?.writeText(shareLink)}
+          onClick={() => void copyLink(shareLink)}
         >
           <CopyIcon />
           Copiar link
@@ -191,7 +194,7 @@ export function RoomPanel({
         <button
           type="button"
           className="button-secondary"
-          onClick={() => void navigator.clipboard?.writeText(streamLink)}
+          onClick={() => void copyLink(streamLink)}
         >
           <CopyIcon />
           Copiar link pro OBS
@@ -201,6 +204,11 @@ export function RoomPanel({
           Sair da sala
         </button>
       </div>
+      {copied !== null && (
+        <p className="settings-hint" role="status">
+          {copied.ok ? "Link copiado." : `Não deu pra copiar sozinho. O link é: ${copied.link}`}
+        </p>
+      )}
       <label className="field">
         Tamanho do dado no OBS ({Math.round(streamScale * 100)}%)
         <input
@@ -219,8 +227,9 @@ export function RoomPanel({
       </p>
       <h3>Na sala ({room.roster.length})</h3>
       <ul className="roster">
-        {room.roster.map((member) => (
-          <li key={member.name}>
+        {room.roster.map((member, i) => (
+          // Nome se repete: sem apelido, todo mundo e "anonymous".
+          <li key={`${member.name}-${i}`}>
             <PlayerTag name={member.name} style={member.style} />
           </li>
         ))}

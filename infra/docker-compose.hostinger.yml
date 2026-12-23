@@ -55,4 +55,10 @@ services:
       - "traefik.http.routers.rolai-web.entrypoints=websecure"
       - "traefik.http.routers.rolai-web.tls.certresolver=${LETSENCRYPT_RESOLVER}"
       - "traefik.http.services.rolai-web.loadbalancer.server.port=80"
-      - "traefik.http.routers.rolai-web.middlewares=rolai-headers,rolai-cfonly"
+      # A web pode ser aberta dentro de iframe (docs/deployment.md), entao tem
+      # headers proprios SEM frameDeny. Nada de `frame-ancestors *` no lugar:
+      # o `*` do CSP nao cobre app de desktop (tauri://, app://).
+      - "traefik.http.middlewares.rolai-web-headers.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.rolai-web-headers.headers.stsIncludeSubdomains=true"
+      - "traefik.http.middlewares.rolai-web-headers.headers.contentTypeNosniff=true"
+      - "traefik.http.routers.rolai-web.middlewares=rolai-web-headers,rolai-cfonly"

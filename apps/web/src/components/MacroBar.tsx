@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import type { SystemProfile } from "@rolai/rules-engine";
+import { copyText } from "../clipboard";
 import { describeMacro, exportMacros, MAX_MACROS } from "../macros";
 import type { Macro } from "../macros";
 import type { MacroStore } from "../useMacros";
@@ -188,10 +189,9 @@ function MacroTransfer({ store }: { store: MacroStore }) {
   const [message, setMessage] = useState<string | null>(null);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(exportMacros(store.macros));
+    if (await copyText(exportMacros(store.macros))) {
       setMessage("Copiado. Cole no Rolaí do outro aparelho.");
-    } catch {
+    } else {
       // Sem permissao (ou sem clipboard): entrega o texto pra copiar a mao.
       setPasted(exportMacros(store.macros));
       setMessage("Não deu pra copiar sozinho. O texto está no campo abaixo.");

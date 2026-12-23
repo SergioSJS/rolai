@@ -29,8 +29,9 @@ export function RosterCard({ room }: { room: RoomState }) {
         </span>
       </header>
       <ul className="roster">
-        {room.roster.map((member) => (
-          <li key={member.name}>
+        {room.roster.map((member, i) => (
+          // Nome se repete: sem apelido, todo mundo e "anonymous".
+          <li key={`${member.name}-${i}`}>
             <PlayerTag name={member.name} style={member.style} />
           </li>
         ))}
