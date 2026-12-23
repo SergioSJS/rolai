@@ -6,6 +6,15 @@ e o projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Adicionado
+- **Rolaí dentro de iframe**: outros sites e apps podem embutir a web, com ou
+  sem sala (`docs/deployment.md`). A API segue bloqueada.
+
+### Corrigido
+- **Copiar link da sala** falhava calado quando o navegador recusava. Agora
+  confirma, e se não der mostra o link.
+- **Lista da sala** podia repetir ou esconder gente com o mesmo apelido.
+
 ## [1.6.0] — 2026-12-23
 
 ### Adicionado

@@ -130,6 +130,14 @@ públicas abertas para desconhecidos**, isso precisa ser revisitado: nesse
 cenário, resolver o RNG no servidor (usando o mesmo `rules-engine`, portado
 ou rodado via subprocess Node) deixa de ser opcional.
 
+## Embutir em iframe
+
+A web pode ser aberta em iframe por qualquer site, de propósito. O risco é
+clickjacking: uma página disfarça o iframe e faz a pessoa clicar sem saber. Aqui
+o alcance é pequeno: não há conta, login nem pagamento, o iframe começa com
+armazenamento próprio (sem a sala nem as rolagens da pessoa), e apagar a sala
+pede dois cliques. Se um dia houver conta, isto precisa ser revisto.
+
 ## Backend geral
 
 - CORS restrito à(s) origem(ns) do frontend em produção — nunca `*`.

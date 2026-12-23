@@ -61,10 +61,11 @@ describe("RoomPanel — aviso de expiração", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(statsComTtl(6 * 3600)));
     render(painel(EM_SALA));
 
+    // Esperar pelo NUMERO: a frase aparece antes, ainda sem o prazo.
     await waitFor(() =>
-      expect(screen.getByText(/some junto com a sala, depois de/)).toBeTruthy(),
+      expect(screen.getByText(/6 horas sem ninguém rolar nada/)).toBeTruthy(),
     );
-    expect(screen.getByText(/6 horas sem ninguém rolar nada/)).toBeTruthy();
+    expect(screen.getByText(/some junto com a sala, depois de/)).toBeTruthy();
   });
 
   it("servidor mudo: avisa sem prometer número", async () => {

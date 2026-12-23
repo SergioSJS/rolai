@@ -67,6 +67,30 @@ docker compose --env-file .env -f infra/docker-compose.yml \
 próprio compose colado (ou no `.env` do app na UI); via CLI, ela vem do
 `.env` passado em `--env-file`.
 
+## Rolaí dentro de um iframe
+
+Qualquer site ou app pode embutir a web:
+
+```html
+<iframe
+  src="https://rolai.app/?room=CODIGO"
+  allow="clipboard-write; autoplay"
+  style="width: 100%; height: 700px; border: 0"
+></iframe>
+```
+
+- `?room=` é opcional; sem ele abre sem sala. `&stream=1` embute só os dados.
+- `allow` é recomendado, não obrigatório: sem ele copiar usa o caminho antigo
+  do navegador, e o som pode esperar o primeiro clique.
+- Com `sandbox`, inclua `allow-scripts allow-same-origin allow-forms
+  allow-popups allow-downloads`. Sem `allow-same-origin` a página não carrega,
+  sem `allow-forms` o Rolar não responde, e os dois últimos são pros links e
+  pra exportar o histórico.
+- Preferências e rolagens salvas dentro do iframe são separadas das do
+  rolai.app: o navegador isola o armazenamento por site que embute. Copiar e
+  colar leva as rolagens de um pro outro.
+- Só a web é liberada. A API continua com `X-Frame-Options: DENY`.
+
 ## Redis e Postgres
 
 Ambos os alvos usam os mesmos serviços do `infra/docker-compose.yml` base
