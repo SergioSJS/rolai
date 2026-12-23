@@ -88,10 +88,11 @@ class DiceStageWindow(private val context: Context) {
         scalePercent: Int = 100,
         quality: String = "",
         style: RolaiSettings? = null,
+        footDp: Int = 0,
     ) {
         if (container != null) return
         windowManager = wm
-        val url = streamUrl(webBaseUrl, roomCode, dicePreset, scalePercent, quality, style)
+        val url = streamUrl(webBaseUrl, roomCode, dicePreset, scalePercent, quality, style, footDp)
         stageUrl = url
         stageLoadFailed = false
         val view = WebView(context).apply {
@@ -372,6 +373,7 @@ class DiceStageWindow(private val context: Context) {
             scalePercent: Int = 100,
             quality: String = "",
             style: RolaiSettings? = null,
+            footDp: Int = 0,
         ): String {
             // Palco do PROPRIO APK por padrao: o dado 3D roda em modo aviao,
             // sem rede nenhuma (assets/stage, servido pelo WebViewAssetLoader).
@@ -404,7 +406,10 @@ class DiceStageWindow(private val context: Context) {
             // WebView pede foco de audio e o Android abaixa a musica de quem
             // estiver ouvindo — som nativo sem pedir foco toca por cima, sem
             // mexer no resto. Some tambem o carregamento dos 45 mp3.
-            return "$prefixo?stream=1$room$preset$scale$tier$appearance&sound=0"
+            // Lugar pros botoes do resultado (ResultActionsWindow), embaixo da
+            // placa que a pagina desenha.
+            val foot = if (footDp > 0) "&foot=$footDp" else ""
+            return "$prefixo?stream=1$room$preset$scale$tier$appearance$foot&sound=0"
         }
     }
 }

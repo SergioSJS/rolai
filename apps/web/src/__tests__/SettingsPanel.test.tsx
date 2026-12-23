@@ -116,3 +116,16 @@ describe("SettingsPanel — Sistema", () => {
     expect(onSystemChange).toHaveBeenCalledWith("yze");
   });
 });
+
+describe("SettingsPanel — Dados", () => {
+  it("tocar num dado da previa troca qual cor os campos editam", () => {
+    setup();
+    const [primario, secundario] = screen.getAllByRole("tab");
+    const corpo = () => (screen.getByLabelText("Corpo") as HTMLInputElement).value;
+    expect(primario!.getAttribute("aria-selected")).toBe("true");
+    const antes = corpo();
+    fireEvent.click(secundario!);
+    expect(secundario!.getAttribute("aria-selected")).toBe("true");
+    expect(corpo()).not.toBe(antes);
+  });
+});

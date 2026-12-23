@@ -33,6 +33,7 @@ describe("parseStreamParams", () => {
       chroma: null,
       styleId: "",
       scrim: 0,
+      foot: 0,
       scale: 0,
       quality: "",
       sound: true,
@@ -43,6 +44,12 @@ describe("parseStreamParams", () => {
   it("chroma aceita cor com ou sem # e normaliza", () => {
     expect(parseStreamParams("?room=x&stream=1&chroma=00ff00")?.chroma).toBe("#00ff00");
     expect(parseStreamParams("?room=x&stream=1&chroma=%23FF00FF")?.chroma).toBe("#ff00ff");
+  });
+
+  it("foot reserva o espaco dos botoes do overlay, dentro de um limite", () => {
+    expect(parseStreamParams("?stream=1&foot=64")?.foot).toBe(64);
+    expect(parseStreamParams("?stream=1&foot=9999")?.foot).toBe(200);
+    expect(parseStreamParams("?stream=1&foot=x")?.foot).toBe(0);
   });
 
   it("fundo funciona como alias de chroma", () => {
@@ -63,6 +70,7 @@ describe("parseStreamParams", () => {
       chroma: null,
       styleId: "",
       scrim: 0,
+      foot: 0,
       scale: 0,
       quality: "",
       sound: true,
@@ -123,6 +131,7 @@ describe("resultado no modo stream", () => {
       chroma: null,
       styleId: "",
       scrim: 0.5,
+      foot: 0,
       scale: 0,
       quality: "",
       sound: true,
@@ -170,6 +179,7 @@ describe("baralho no modo stream", () => {
       chroma: null,
       styleId: "",
       scrim: 0,
+      foot: 0,
       scale: 0,
       quality: "",
       sound: true,
@@ -194,6 +204,7 @@ describe("baralho no modo stream", () => {
       chroma: null,
       styleId: "",
       scrim: 0,
+      foot: 0,
       scale: 0,
       quality: "",
       sound: true,

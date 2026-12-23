@@ -94,6 +94,7 @@
 /* Link do APK dentro do "Sobre". */
 .apk-link {
   display: inline-block;
+  align-self: flex-start;
   padding: 0.45rem 0.9rem;
   border-radius: 8px;
   background: var(--accent);
@@ -198,7 +199,8 @@ a.about-contact-chip:hover {
   border-radius: 8px;
 }
 
-.changelog-entry dt {
+.changelog-entry summary {
+  cursor: pointer;
   font-family: var(--font-display);
   font-weight: 700;
   color: var(--text);

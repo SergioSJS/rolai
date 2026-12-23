@@ -1,18 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
-  <!-- Mesmo desenho do icone do APK (apps/android/.../ic_launcher_*.xml):
-       fundo com gradiente radial da marca + d20 branco. Portado a mao — o
-       pathData do VectorDrawable usa a mesma sintaxe do `d` do SVG. -->
+  <!-- Gerado por apps/web/scripts/build-icons.mjs. Nao edite a mao. -->
   <defs>
-    <radialGradient id="bg" cx="54" cy="30" r="78" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#1D9E75"/>
-      <stop offset="1" stop-color="#0D2B22"/>
+    <radialGradient id="bg" cx="54" cy="40" r="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1B4636"/>
+      <stop offset="1" stop-color="#08120E"/>
     </radialGradient>
   </defs>
-  <rect width="108" height="108" rx="24" fill="#0D1013"/>
   <rect width="108" height="108" rx="24" fill="url(#bg)"/>
-  <g transform="translate(22.8 22.8) scale(2.6)">
-    <path fill="#FFFFFF" d="M12,1.4 L22,7.1 L22,16.9 L12,22.6 L2,16.9 L2,7.1 Z"/>
-    <path fill="#0C3527" fill-opacity="0.55" d="M12,5.6 L17.3,16.1 L6.7,16.1 Z"/>
-    <path fill="#0C3527" fill-opacity="0.3" d="M2,7.1 L6.7,16.1 L2,16.9 Z M22,7.1 L17.3,16.1 L22,16.9 Z M12,1.4 L17.3,16.1 L12,5.6 Z"/>
-  </g>
+  <path fill="#04150F" d="M16.50,68.15 L23.26,26.01 L64.18,15.89 L91.50,39.85 L84.74,81.99 L43.82,92.11 Z"/>
+  <path fill="#4DD1A5" d="M54.49,25.54 L26.86,55.82 L66.40,63.84 Z"/>
+  <path fill="#98F3D0" d="M53.30,25.06 L26.21,54.76 L24.34,26.98 Z"/>
+  <path fill="#1FA87C" d="M55.71,25.44 L67.55,63.48 L89.93,40.26 Z"/>
+  <path fill="#21AF81" d="M55.87,24.20 L64.03,17.23 L87.69,37.98 Z"/>
+  <path fill="#67DDB4" d="M54.51,23.78 L61.71,17.63 L30.43,25.37 Z"/>
+  <path fill="#15825F" d="M26.81,57.04 L66.15,65.01 L44.09,90.50 Z"/>
+  <path fill="#24B788" d="M25.09,56.02 L18.02,65.60 L23.46,31.73 Z"/>
+  <path fill="#127052" d="M25.62,57.33 L17.85,67.86 L41.98,89.02 Z"/>
+  <path fill="#0F5A42" d="M68.12,64.62 L83.89,80.33 L90.07,41.85 Z"/>
+  <path fill="#0F5A42" d="M67.31,65.50 L83.12,81.25 L45.66,90.52 Z"/>
 </svg>

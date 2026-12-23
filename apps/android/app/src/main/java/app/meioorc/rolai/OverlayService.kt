@@ -86,6 +86,20 @@ class OverlayService : Service() {
      *  closure — ver LastRoll pro motivo. */
     private var lastRoll: LastRoll.Action? = null
 
+    /** O que foi pedido ao motor e ainda nao voltou, por id da chamada: e o
+     *  que liga cada resultado a rolagem que o gerou. Difere de [lastRoll],
+     *  que e zerado ao editar o formulario. */
+    private val fired = HashMap<String, LastRoll.Action>()
+
+    /** De que rolagem saiu cada resultado NOSSO, pelo `timestamp` que o motor
+     *  carimba — o eco da sala volta sem os campos do sistema. E o que deixa
+     *  salvar a partir do historico. */
+    private val rollSources = object : LinkedHashMap<String, LastRoll.Action>() {
+        override fun removeEldestEntry(eldest: Map.Entry<String, LastRoll.Action>) = size > 100
+    }
+
+    private val resultActions by lazy { ResultActionsWindow(this) }
+
     /**
      * Ultima rolagem PROPRIA (nao o eco da sala) — base do Forçar do Year
      * Zero. Nao sobrevive ao processo de proposito: forcar uma rolagem que
@@ -152,6 +166,7 @@ class OverlayService : Service() {
             settings.diceScalePercent,
             settings.quality,
             settings,
+            ResultActionsWindow.footDp(this),
         )
         lastStageUrl = DiceStageWindow.streamUrl(
             settings.webBaseUrl,
@@ -160,6 +175,7 @@ class OverlayService : Service() {
             settings.diceScalePercent,
             settings.quality,
             settings,
+            ResultActionsWindow.footDp(this),
         )
         diceStage.onStageTapped = ::dismissDice
         diceSounds = DiceSounds(this)
@@ -173,9 +189,12 @@ class OverlayService : Service() {
         headlessRoller = HeadlessRoller(
             this,
             onResult = ::onRollCalculated,
-            onError = { message -> overlay.showResult("erro: $message") },
+            onError = { message ->
+                fired.remove(headlessRoller.deliveringId)
+                showNotice("erro: $message")
+            },
             onDeckResult = ::onDeckCalculated,
-            onDeckError = { message -> overlay.showResult("erro: $message") },
+            onDeckError = { message -> showNotice("erro: $message") },
             onPushInputs = ::onPushInputsUsed,
         )
         deckStateJson = loadDeckState()
@@ -197,6 +216,21 @@ class OverlayService : Service() {
         overlay.onSelectFamilyMember = ::selectFamilyMember
         overlay.onForcePush = ::forcePush
         overlay.onPersistSystemInputs = ::persistSystemInputs
+        overlay.onOpenMacros = { overlay.showMacros(macroRows()) }
+        overlay.onRunMacro = ::runMacro
+        overlay.onEditMacro = { macro -> editMacro(macro) }
+        overlay.onNameMacro = { macro -> editMacro(macro, naming = true) }
+        overlay.onMoveMacro = { id, delta -> changeMacros { Macros.move(it, id, delta) } }
+        overlay.onMoveMacroTo = { id, index -> changeMacros { Macros.moveTo(it, id, index) } }
+        overlay.onQuickSave = ::quickSave
+        overlay.opensTray = { RolaiSettings.isTrayEnabled(this) }
+        overlay.onOpenTray = { overlay.showTray(trayState()) }
+        overlay.tray.onAdjust = { last -> if (last == null) openComposer() else adjustRoll(last) }
+        overlay.tray.onComposeDie = { notation -> adjustRoll(LastRoll.Action.Notation(notation)) }
+        overlay.onResultGone = { resultActions.hide() }
+        overlay.onDeleteMacro = { id -> changeMacros { Macros.remove(it, id) } }
+        overlay.onSaveMacro = ::saveMacro
+        overlay.suggestMacroName = { action -> Macros.suggestName(action, systems) }
         overlay.onComposedNotation = { notation ->
             // Compor e minimizar SEM rolar nao mudava nada: o botao recolhido
             // dispara a rolagem rapida das configuracoes, e a composicao vivia
@@ -266,6 +300,11 @@ class OverlayService : Service() {
             stopSelf()
         }
 
+        overlay.onDroppedOnClose = {
+            Toast.makeText(this, R.string.overlay_closed_hint, Toast.LENGTH_LONG).show()
+            overlay.onCloseOverlay?.invoke()
+        }
+
         if (RolaiSettings.hasRoom(settings)) {
             connectRoom(settings)
         } else {
@@ -313,7 +352,9 @@ class OverlayService : Service() {
         diceSounds?.release()
         diceSounds = null
         diceStage.detach()
+        resultActions.hide()
         if (viewAttached) {
+            overlay.dispose()
             windowManager.removeView(overlay.root)
             viewAttached = false
         }
@@ -471,6 +512,7 @@ class OverlayService : Service() {
             settings.diceScalePercent,
             settings.quality,
             settings,
+            ResultActionsWindow.footDp(this),
         )
         if (stageUrl != lastStageUrl) {
             lastStageUrl = stageUrl
@@ -478,11 +520,15 @@ class OverlayService : Service() {
             diceStage.attach(
                 windowManager,
                 settings.webBaseUrl,
-                settings.roomCode,
+                // SEM sala, como no onCreate: com ela, mudar a cor do dado
+                // punha o palco na sala como espectador, e cada rolagem caia
+                // duas vezes (a empurrada e o eco).
+                "",
                 settings.dicePreset,
                 settings.diceScalePercent,
                 settings.quality,
                 settings,
+                ResultActionsWindow.footDp(this),
             )
         }
 
@@ -538,7 +584,7 @@ class OverlayService : Service() {
         }
 
         override fun onRoll(player: String, resultJson: String, styleJson: String?, stylesJson: String?) {
-            overlay.addActivityLine("$player: ${formatResult(resultJson)}")
+            overlay.addActivityLine("$player: ${formatResult(resultJson)}", savableAction(resultJson))
             // EMPURRA em vez de esperar o eco chegar na WebView espectadora.
             // O palco era um segundo cliente WS (spectator) e dependia dessa
             // conexao pra animar qualquer coisa — quando ela falhava, o dado
@@ -620,8 +666,9 @@ class OverlayService : Service() {
         val trimmed = notation.trim()
         if (trimmed.isEmpty()) return
 
-        headlessRoller.roll(trimmed)
-        setLastRoll(LastRoll.Action.Notation(trimmed))
+        val action = LastRoll.Action.Notation(trimmed)
+        repetir(action)
+        setLastRoll(action)
     }
 
     /** Ultima rolagem por notacao, ou null se nunca rolou / config mudou. */
@@ -650,14 +697,15 @@ class OverlayService : Service() {
 
     /** Traduz a descricao em chamada do motor. Unico lugar que sabe disso. */
     private fun repetir(action: LastRoll.Action) {
-        when (action) {
-            is LastRoll.Action.Notation -> rollNotation(action.notation)
+        val id = when (action) {
+            is LastRoll.Action.Notation -> headlessRoller.roll(action.notation)
             is LastRoll.Action.Profile ->
                 headlessRoller.rollWithProfile(action.system, action.inputsJson)
             is LastRoll.Action.Overlay ->
                 headlessRoller.rollOverlay(action.system, action.notation, action.inputsJson)
-            is LastRoll.Action.DeckDraw -> drawCard(action.count)
+            is LastRoll.Action.DeckDraw -> return drawCard(action.count)
         }
+        fired[id] = action
     }
 
     /** O campo de notacao do painel precisa de teclado: sem NOT_FOCUSABLE a
@@ -665,10 +713,16 @@ class OverlayService : Service() {
      *  dela pro app em primeiro plano. Fechou o painel, volta o
      *  NOT_FOCUSABLE de sempre (a bolha nunca disputa teclado). */
     private fun setOverlayFocusable(focusable: Boolean) {
+        // O resultado some sozinho segundos depois, e a bolha pode ter sido
+        // fechada nesse meio tempo: mexer em janela que ja saiu derruba o app.
+        if (!viewAttached) return
         overlayParams.flags = if (focusable) {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         } else {
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            // Tocar fora fecha a bandeja. So enquanto ela esta aberta: com o
+            // flag sempre ligado, CADA toque em qualquer app acordaria a gente.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                if (overlay.isTrayOpen) WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else 0
         }
         windowManager.updateViewLayout(overlay.root, overlayParams)
     }
@@ -688,7 +742,7 @@ class OverlayService : Service() {
         val settings = RolaiSettings.load(this)
         overlay.setQuickNotation(settings.notation)
         if (settings.system.isEmpty()) {
-            headlessRoller.roll(settings.notation)
+            repetir(LastRoll.Action.Notation(settings.notation))
             return
         }
         // Sistema com input (CD, modificador, vantagem): pergunta ANTES de
@@ -701,7 +755,190 @@ class OverlayService : Service() {
             updatePushAvailability()
             return
         }
-        headlessRoller.rollWithProfile(settings.system, settings.inputsJson)
+        repetir(LastRoll.Action.Profile(settings.system, settings.inputsJson))
+    }
+
+    // ---------- rolagens salvas (specs/13-rolagens-salvas.md) ----------
+
+    private fun macroRows(): List<OverlayView.MacroRow> =
+        MacroStore.load(this).map { OverlayView.MacroRow(it, Macros.describe(it.action, systems)) }
+
+    private fun changeMacros(change: (List<Macro>) -> List<Macro>) {
+        MacroStore.save(this, change(MacroStore.load(this)))
+        overlay.showMacros(macroRows())
+    }
+
+    /** Rola e vira a "ultima rolagem": a mini-bolha de cima repete esta. */
+    private fun runMacro(macro: Macro) {
+        val action = Macros.runnable(macro.action, systems) ?: return
+        val settings = RolaiSettings.load(this)
+        // Do sistema ativo: os campos do formulario acompanham o que rolou.
+        // O Forçar recalcula o pool a partir deles MAIS a ultima rolagem, e
+        // com os de antes empurraria uma rolagem que nao aconteceu.
+        if (action is LastRoll.Action.Profile && action.system == settings.system) {
+            RolaiSettings.save(this, settings.copy(inputsJson = action.inputsJson))
+        }
+        if (action is LastRoll.Action.Overlay && action.system == settings.system) {
+            RolaiSettings.save(this, settings.copy(inputsJson = action.inputsJson))
+            lastOverlayNotation = action.notation
+        }
+        repetir(action)
+        setLastRoll(action)
+    }
+
+    /**
+     * Abre o compositor preenchido com a rolagem salva. O sistema ativo
+     * acompanha (o painel so sabe mostrar os campos DELE); notacao livre so
+     * precisa sair do roll_under, onde o compositor pertence ao sistema e
+     * salvaria outra coisa.
+     */
+    private fun editMacro(macro: Macro, naming: Boolean = false) {
+        if (composeWith(macro.action)) overlay.startEditing(macro, naming)
+    }
+
+    /** "Ajustar" do resultado: o mesmo compositor preenchido, sem estar
+     *  editando rolagem salva nenhuma. */
+    private fun adjustRoll(action: LastRoll.Action) {
+        if (composeWith(action)) overlay.prefill(action)
+    }
+
+    /** false = o sistema da rolagem nao existe nesta versao. */
+    private fun composeWith(wanted: LastRoll.Action): Boolean {
+        val action = Macros.runnable(wanted, systems) ?: return false
+        val settings = RolaiSettings.load(this)
+        val (system, inputs) = when (action) {
+            is LastRoll.Action.Profile -> action.system to action.inputsJson
+            is LastRoll.Action.Overlay -> action.system to action.inputsJson
+            else ->
+                if (systems[settings.system]?.isOverlay == true) "" to "{}"
+                else settings.system to settings.inputsJson
+        }
+        if (system != settings.system || inputs != settings.inputsJson) {
+            RolaiSettings.save(this, settings.copy(system = system, inputsJson = inputs))
+            setLastRoll(null)
+        }
+        // Notacao solta nao traz campos: os do sistema ativo ficam como estao.
+        val values = if (action is LastRoll.Action.Notation) ProfileForm.fromJson(inputs)
+        else Macros.formValues(systems[system], inputs)
+        overlay.openComposer(systems[system], values)
+        updatePushAvailability()
+        return true
+    }
+
+    /** Devolve o que impediu de salvar, ou null se salvou. */
+    private fun saveMacro(
+        name: String,
+        action: LastRoll.Action,
+        look: MacroLook,
+        id: String?,
+    ): String? {
+        Macros.missingInput(action, systems)?.let {
+            return getString(R.string.overlay_macro_missing, it)
+        }
+        if (Macros.tooLong(action)) return getString(R.string.overlay_macro_too_long)
+        val atuais = MacroStore.load(this)
+        val novas = if (id != null) {
+            Macros.update(atuais, id, name, action, look)
+        } else {
+            Macros.add(atuais, name, action, look) ?: return getString(R.string.overlay_macro_full)
+        }
+        MacroStore.save(this, novas)
+        return null
+    }
+
+    /**
+     * Salvar com um toque (resultado e historico): entra com o nome sugerido,
+     * e quem quiser da outro depois. Pedir o nome antes obrigaria a abrir
+     * teclado no meio da cena.
+     */
+    private fun quickSave(action: LastRoll.Action): OverlayView.QuickSave {
+        Macros.find(MacroStore.load(this), action)?.let {
+            return OverlayView.QuickSave(getString(R.string.overlay_macro_already, it.name), null)
+        }
+        val name = Macros.suggestName(action, systems)
+        saveMacro(name, action, MacroLook(), null)?.let { return OverlayView.QuickSave(it, null) }
+        return OverlayView.QuickSave(
+            getString(R.string.overlay_macro_saved, name),
+            MacroStore.load(this).lastOrNull(),
+        )
+    }
+
+    /** O que salvar a partir de uma linha do historico, ou null. Rolagem de
+     *  sistema feita por OUTRA pessoa chega sem os campos: virar notacao
+     *  solta perderia o desfecho, parecendo certo. */
+    private fun savableAction(resultJson: String): LastRoll.Action? {
+        val result = runCatching { JSONObject(resultJson) }.getOrNull() ?: return null
+        val action = rollSources[result.optString("timestamp")] ?: run {
+            val notation = result.optString("notation")
+            if (result.has("profile") || notation.isEmpty()) return null
+            LastRoll.Action.Notation(notation)
+        }
+        return action.takeIf(Macros::savable)
+    }
+
+    private fun trayState(): TrayState {
+        val settings = RolaiSettings.load(this)
+        val configured = if (settings.system.isEmpty()) {
+            LastRoll.Action.Notation(settings.notation)
+        } else {
+            LastRoll.Action.Profile(settings.system, settings.inputsJson)
+        }
+        // O resultado so aparece se for MESMO desta rolagem: a ultima acao
+        // pode ter mudado depois (edicao no compositor, carta puxada).
+        val result = lastOwnResultJson?.takeIf { json ->
+            val timestamp = runCatching { JSONObject(json).optString("timestamp") }.getOrNull()
+            lastRoll != null && rollSources[timestamp] == lastRoll
+        }
+        return TrayState.of(
+            lastRoll,
+            result?.let(::formatResult),
+            configured,
+            MacroStore.load(this),
+            systems,
+        )
+    }
+
+    // ---------- botoes do resultado ----------
+
+    /** Aviso no lugar do resultado: nao ha o que repetir nem salvar. */
+    private fun showNotice(text: String) {
+        resultActions.hide()
+        overlay.showResult(text)
+    }
+
+    /** Com o compositor aberto nao aparecem: ROLAR e o marcador estao la. */
+    private fun showResultActions(action: LastRoll.Action, saved: OverlayView.QuickSave? = null) {
+        if (!overlay.isShowingResult) return
+        fun button(label: Int, icon: Int, onClick: () -> Unit) =
+            ResultActionsWindow.Button(getString(label), icon, onClick)
+        val buttons = buildList {
+            if (saved != null) {
+                saved.macro?.let { macro ->
+                    add(button(R.string.overlay_macro_rename, R.drawable.ic_bookmark) {
+                        dismissDice()
+                        editMacro(macro, naming = true)
+                    })
+                }
+                return@buildList
+            }
+            add(button(R.string.result_again, R.drawable.ic_replay) {
+                overlay.holdResult()
+                repetir(action)
+            })
+            if (action !is LastRoll.Action.DeckDraw) {
+                add(button(R.string.result_adjust, R.drawable.ic_tune) {
+                    dismissDice()
+                    adjustRoll(action)
+                })
+            }
+            if (Macros.savable(action)) {
+                add(button(R.string.result_save, R.drawable.ic_bookmark) {
+                    overlay.holdResult()
+                    showResultActions(action, quickSave(action))
+                })
+            }
+        }
+        resultActions.show(windowManager, saved?.message, buttons)
     }
 
     /** Secao Baralho do painel: puxa `count` carta(s) do baralho local a
@@ -715,7 +952,7 @@ class OverlayService : Service() {
     private fun reshuffleDeck() {
         val state = deckStateJson
         if (state != null) headlessRoller.deckReshuffle(state) else headlessRoller.deckNew(buildDeckConfigJson())
-        overlay.showResult("baralho reembaralhado")
+        showNotice("baralho reembaralhado")
         val timestamp = java.time.Instant.now().toString()
         val entregue = roomState == RoomState.CONNECTED &&
             roomClient?.sendDeckShuffle(timestamp) == true
@@ -856,7 +1093,7 @@ class OverlayService : Service() {
         if (settings.system.isEmpty()) return
         val previous = lastOwnResultJson
         if (previous == null) {
-            overlay.showResult("role uma vez antes de forçar")
+            showNotice("role uma vez antes de forçar")
             return
         }
         headlessRoller.rollPush(
@@ -878,8 +1115,10 @@ class OverlayService : Service() {
         if (settings.system.isEmpty()) return
         RolaiSettings.save(this, settings.copy(inputsJson = inputsJson))
         overlay.updateSystemInputs(ProfileForm.fromJson(inputsJson))
-        val system = settings.system
-        setLastRoll(LastRoll.Action.Profile(system, inputsJson))
+        val action = LastRoll.Action.Profile(settings.system, inputsJson, forced = true)
+        // Chega ANTES do resultado (HeadlessRoller.handlePayload).
+        headlessRoller.deliveringId?.let { fired[it] = action }
+        setLastRoll(action)
     }
 
     /**
@@ -900,12 +1139,13 @@ class OverlayService : Service() {
         val settings = RolaiSettings.load(this)
         if (settings.system.isEmpty()) return
         RolaiSettings.save(this, settings.copy(inputsJson = inputsJson))
-        headlessRoller.rollWithProfile(settings.system, inputsJson)
+        val action = LastRoll.Action.Profile(settings.system, inputsJson)
+        repetir(action)
         // Sem isto, a mini-bolha "repetir ultima rolagem" nunca aprendia
         // sobre rolagem de profile: sempre cai no fallback rollNow(), que
         // pra sistema com input REABRE o formulario em vez de repetir —
         // parecia que o botao de rolar chamava configuracao.
-        setLastRoll(LastRoll.Action.Profile(settings.system, inputsJson))
+        setLastRoll(action)
     }
 
     /**
@@ -918,12 +1158,13 @@ class OverlayService : Service() {
         val settings = RolaiSettings.load(this)
         if (settings.system.isEmpty()) return
         RolaiSettings.save(this, settings.copy(inputsJson = inputsJson))
-        headlessRoller.rollOverlay(settings.system, notation, inputsJson)
+        val action = LastRoll.Action.Overlay(settings.system, notation, inputsJson)
+        repetir(action)
         // Overlay nao persiste (LastRoll.persisted): KEY_LAST_ROLL so sabe
         // repetir por headlessRoller.roll(notation) CRU, sem avaliar as
         // outcome_rules — repetir um roll_under assim devolveria numero sem
         // desfecho, parecendo certo.
-        setLastRoll(LastRoll.Action.Overlay(settings.system, notation, inputsJson))
+        setLastRoll(action)
         lastOverlayNotation = notation
     }
 
@@ -957,6 +1198,11 @@ class OverlayService : Service() {
         lastOwnResultJson = resultJson
         updatePushAvailability()
         overlay.showResult(resultJson, toneOf(resultJson))
+        fired.remove(headlessRoller.deliveringId)?.let { action ->
+            val timestamp = runCatching { JSONObject(resultJson).optString("timestamp") }.getOrNull()
+            if (!timestamp.isNullOrEmpty()) rollSources[timestamp] = action
+            showResultActions(action)
+        }
         // Propaga o resultado JA calculado (relay burro — o backend nao
         // recalcula, ver docs/architecture.md). Em sala, quem anima e o eco
         // do servidor, pela WebView espectadora: empurrar TAMBEM aqui faria
@@ -976,7 +1222,7 @@ class OverlayService : Service() {
             playDiceSound(resultJson)
             stageShow()
             // Sem eco do servidor, a nossa rolagem entra no historico aqui.
-            overlay.addActivityLine("você: ${formatResult(resultJson)}")
+            overlay.addActivityLine("você: ${formatResult(resultJson)}", savableAction(resultJson))
         }
     }
 
@@ -1002,7 +1248,9 @@ class OverlayService : Service() {
         // Sem KEY_LAST_ROLL: aquele campo so sabe repetir via
         // headlessRoller.roll(notation) cru, formato que nao serve aqui.
         val count = cards.length()
-        setLastRoll(LastRoll.Action.DeckDraw(count))
+        val action = LastRoll.Action.DeckDraw(count)
+        setLastRoll(action)
+        showResultActions(action)
         val timestamp = java.time.Instant.now().toString()
         val entregue = roomState == RoomState.CONNECTED &&
             roomClient?.sendDeckDraw(cards.toString(), remaining, timestamp) == true

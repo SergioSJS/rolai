@@ -25,6 +25,8 @@
 @import "./styles/forms.css";
 /* Compositor de notação (chips de dado) e o stepper numérico. */
 @import "./styles/composer.css";
+/* Rolagens salvas: grade de um toque, organizar, salvar. */
+@import "./styles/macros.css";
 /* Caixa de resultado: headline, tom, pools, grande total. */
 @import "./styles/result.css";
 /* Baralho (specs/08-baralho.md): escada de cartas, flip, palco 3D. */

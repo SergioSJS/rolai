@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Margem lateral das configuracoes. Em tela larga (celular deitado,
+         tablet) a coluna estreita: campo de ponta a ponta e dificil de ler. -->
+    <dimen name="settings_side">16dp</dimen>
+</resources>

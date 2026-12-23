@@ -50,13 +50,17 @@ class SettingsActivity : Activity() {
     private lateinit var switchDeckJokers: Switch
     private lateinit var switchDeckRemoval: Switch
     private lateinit var switchDeckAuto: Switch
-    private lateinit var previewFrame: android.widget.FrameLayout
-    private lateinit var txtPreview: TextView
+    /** Alvo da paleta: qual das tres cores do dado ela esta mudando. */
+    private enum class ColorTarget { BODY, NUMBER, OUTLINE }
 
-    private lateinit var btnSlot1: Button
-    private lateinit var btnSlot2: Button
-    private lateinit var btnSlot3: Button
+    private var colorTarget = ColorTarget.BODY
+
     private var activeDiceSlot = "1"
+
+    /** Sala, sistema e campos como esta tela os viu por ultimo no prefs: a
+     *  bolha tambem os muda, com esta tela aberta na frente ou atras. */
+    private var known: Triple<String, String, String>? = null
+    private var adopting = false
     private var slot1Style = RolaiSettings.PRESET_STYLES["esmeralda"]!!
     private var slot2Style = RolaiSettings.PRESET_STYLES["sangue"]!!
     private var slot3Style = RolaiSettings.PRESET_STYLES["gelo"]!!
@@ -73,7 +77,6 @@ class SettingsActivity : Activity() {
     /** Container dos campos do member ativo — ver renderInputsForm. */
     private var memberFields: LinearLayout? = null
     private lateinit var headerValues: View
-    private lateinit var chevronValues: TextView
 
     // Spec dos inputs de cada sistema (indice 0 = notacao livre, sem input).
     private var systemInfos = mutableListOf<SystemInfo?>(null)
@@ -129,19 +132,21 @@ class SettingsActivity : Activity() {
         editNotation = findViewById(R.id.edit_notation)
         spinnerSystem = findViewById(R.id.spinner_system)
 
-        btnSlot1 = findViewById(R.id.btn_slot_1)
-        btnSlot2 = findViewById(R.id.btn_slot_2)
-        btnSlot3 = findViewById(R.id.btn_slot_3)
-
-        btnSlot1.setOnClickListener { switchSlot("1") }
-        btnSlot2.setOnClickListener { switchSlot("2") }
-        btnSlot3.setOnClickListener { switchSlot("3") }
+        for ((slot, id) in SLOT_BUTTONS) {
+            findViewById<View>(id).setOnClickListener { switchSlot(slot) }
+        }
+        for ((target, id) in COLOR_BUTTONS) {
+            findViewById<View>(id).setOnClickListener {
+                colorTarget = target
+                buildPalette()
+            }
+        }
 
         spinnerDice = findViewById<Spinner>(R.id.spinner_dice).apply {
             adapter = ArrayAdapter(
                 this@SettingsActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                RolaiSettings.DICE_PRESET_LABELS,
+                RolaiSettings.DICE_PRESET_LABELS + getString(R.string.preset_custom),
             )
         }
         txtScaleLabel = findViewById(R.id.txt_scale_label)
@@ -162,8 +167,6 @@ class SettingsActivity : Activity() {
                 override fun onStopTrackingTouch(bar: android.widget.SeekBar?) = saveFromViews()
             })
         }
-        previewFrame = findViewById(R.id.dice_preview)
-        txtPreview = findViewById(R.id.txt_preview)
         spinnerTexture = findViewById<Spinner>(R.id.spinner_texture).apply {
             adapter = ArrayAdapter(
                 this@SettingsActivity,
@@ -178,14 +181,13 @@ class SettingsActivity : Activity() {
                 RolaiSettings.MATERIAL_LABELS,
             )
         }
-        buildPalettes()
         switchHarmony = findViewById<Switch>(R.id.switch_harmony).apply {
             setOnCheckedChangeListener { _, checked ->
                 if (!checked) return@setOnCheckedChangeListener
                 colorNumber = DiceHarmony.numberFor(colorBody)
                 colorOutline = DiceHarmony.outlineFor(colorBody)
-                renderPreview()
                 saveFromViews()
+                buildPalette()
             }
         }
         spinnerQuality = findViewById<Spinner>(R.id.spinner_quality).apply {
@@ -207,7 +209,6 @@ class SettingsActivity : Activity() {
         inputsForm = findViewById(R.id.inputs_form)
         memberFields = findViewById(R.id.group_values)
         headerValues = findViewById(R.id.header_values)
-        chevronValues = findViewById(R.id.chevron_values)
         editServer = findViewById(R.id.edit_server)
         editWeb = findViewById(R.id.edit_web)
 
@@ -218,12 +219,20 @@ class SettingsActivity : Activity() {
         setupCollapsibleSections()
         showVersion()
 
+        // Girar a tela volta sempre pro dado 1, mas o Android devolvia a estes
+        // seletores a escolha do dado 2 ou 3, que era salva em cima da do 1.
+        for (spinner in listOf(spinnerDice, spinnerTexture, spinnerMaterial)) {
+            spinner.isSaveEnabled = false
+        }
         loadSystemsFromAssets()
         loadIntoViews(RolaiSettings.load(this))
-        // Depois de carregar: a paleta foi montada com as cores padrao, e o
-        // aro de "selecionada" precisa refletir o que estava salvo.
-        buildPalettes()
 
+        findViewById<Switch>(R.id.switch_tray).apply {
+            isChecked = RolaiSettings.isTrayEnabled(this@SettingsActivity)
+            setOnCheckedChangeListener { _, checked ->
+                RolaiSettings.setTrayEnabled(this@SettingsActivity, checked)
+            }
+        }
         switchOverlay.setOnCheckedChangeListener { _, isChecked ->
             if (updatingSwitch) return@setOnCheckedChangeListener
             if (isChecked) enableOverlay() else disableOverlay()
@@ -270,6 +279,9 @@ class SettingsActivity : Activity() {
         spinnerDice.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (!presetTocado) return
+                presetTocado = false
+                // "Personalizado" descreve, nao aplica nada.
+                if (pos >= RolaiSettings.DICE_PRESET_IDS.size) return
                 // Trocar de preset reescreve as cores (o preset E um atalho).
                 applyPreset(RolaiSettings.DICE_PRESET_IDS[pos])
                 saveFromViews()
@@ -293,7 +305,12 @@ class SettingsActivity : Activity() {
     private val statusHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val statusTicker = object : Runnable {
         override fun run() {
+            adoptBubbleChanges()
             renderRoomStatus()
+            // A bolha se desliga sozinha (X, ou "fechar" no painel) com esta
+            // tela na frente ou atras: a chave ficava dizendo "ligado".
+            val ligado = RolaiSettings.isOverlayEnabled(this@SettingsActivity)
+            if (!pendingOverlayEnable && switchOverlay.isChecked != ligado) setSwitchChecked(ligado)
             statusHandler.postDelayed(this, 1500)
         }
     }
@@ -314,21 +331,25 @@ class SettingsActivity : Activity() {
             statusDoServico = OverlayService.roomStatus,
         )
         val cor = when (chip.tom) {
-            RoomStatusChip.Tom.NEUTRO -> 0xFF3A424B.toInt()
+            RoomStatusChip.Tom.NEUTRO -> 0xFF9AA6B2.toInt()
             RoomStatusChip.Tom.ESPERA -> 0xFFE5C07B.toInt()
             RoomStatusChip.Tom.CONECTADO -> 0xFF25C48F.toInt()
             RoomStatusChip.Tom.PROBLEMA -> 0xFFE06C75.toInt()
         }
-        txtRoomStatus.text = "${chip.rotulo} · ${chip.detalhe}"
-        txtRoomStatus.backgroundTintList = android.content.res.ColorStateList.valueOf(cor)
-        // Texto escuro sobre chip claro; sobre o cinza de "sem sala", claro.
-        txtRoomStatus.setTextColor(
-            if (chip.tom == RoomStatusChip.Tom.NEUTRO) 0xFFE8ECF0.toInt() else 0xFF0D1013.toInt(),
-        )
+        val texto = android.text.SpannableString("${chip.rotulo} · ${chip.detalhe}")
+        val fim = chip.rotulo.length
+        val flag = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        texto.setSpan(android.text.style.ForegroundColorSpan(cor), 0, fim, flag)
+        texto.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, fim, flag)
+        // O ticker chama isto a cada 1,5s; so repinta quando muda, senao o
+        // leitor de tela anuncia o mesmo texto sem parar.
+        if (txtRoomStatus.text.toString() != texto.toString()) txtRoomStatus.text = texto
     }
 
     override fun onResume() {
         super.onResume()
+        adoptBubbleChanges()
+        renderSummaries()
         statusHandler.post(statusTicker)
         checkForUpdate()
         if (pendingOverlayEnable && Settings.canDrawOverlays(this)) {
@@ -420,6 +441,7 @@ class SettingsActivity : Activity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
         }
+        renderSummaries()
         saveFromViews()
         RolaiSettings.setOverlayEnabled(this, true)
         setSwitchChecked(true)
@@ -476,9 +498,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun saveCurrentSlotFromControls() {
-        val preset = RolaiSettings.DICE_PRESET_IDS[
-            spinnerDice.selectedItemPosition.coerceIn(0, RolaiSettings.DICE_PRESET_IDS.size - 1)
-        ]
+        // Em "Personalizado" fica o id anterior: o formato salvo so conhece
+        // presets, e quem pinta o dado sao as cores, nao o id.
+        val preset = RolaiSettings.DICE_PRESET_IDS.getOrNull(spinnerDice.selectedItemPosition)
+            ?: getActiveSlotStyle().preset
         val texture = RolaiSettings.TEXTURE_IDS[
             spinnerTexture.selectedItemPosition.coerceIn(0, RolaiSettings.TEXTURE_IDS.size - 1)
         ]
@@ -500,45 +523,60 @@ class SettingsActivity : Activity() {
         colorBody = style.body
         colorNumber = style.number
         colorOutline = style.outline
-        spinnerDice.setSelection(
-            RolaiSettings.DICE_PRESET_IDS.indexOf(style.preset).coerceAtLeast(0)
-        )
+        // Selecao feita em codigo tambem dispara o listener: sem baixar esta
+        // guarda, trocar de dado depois de escolher um estilo reaplicava o
+        // preset por cima das cores escolhidas a mao naquele dado.
+        presetTocado = false
         spinnerTexture.setSelection(
             RolaiSettings.TEXTURE_IDS.indexOf(style.texture).coerceAtLeast(0)
         )
         spinnerMaterial.setSelection(
             RolaiSettings.MATERIAL_IDS.indexOf(style.material).coerceAtLeast(0)
         )
-        buildPalettes()
-        renderPreview()
+        buildPalette()
+        renderDice()
+        syncPresetSpinner()
+    }
+
+    /** O estilo diz o que o dado E: cor mudada a mao vira "Personalizado". */
+    private fun syncPresetSpinner() {
+        val id = RolaiSettings.matchingPreset(getActiveSlotStyle())
+        val posicao = if (id == null) RolaiSettings.DICE_PRESET_IDS.size
+        else RolaiSettings.DICE_PRESET_IDS.indexOf(id)
+        if (spinnerDice.selectedItemPosition != posicao) spinnerDice.setSelection(posicao)
     }
 
     private fun switchSlot(slot: String) {
         if (activeDiceSlot == slot) return
         saveCurrentSlotFromControls()
         activeDiceSlot = slot
-        updateSlotButtons()
         loadSlotIntoControls(getActiveSlotStyle())
         saveFromViews()
     }
 
-    private fun updateSlotButtons() {
-        val activeColor = 0xFF1D9E75.toInt()
-        val inactiveColor = 0xFF1B2228.toInt()
-        val textActive = 0xFFFFFFFF.toInt()
-        val textInactive = 0xFF8B95A1.toInt()
+    private fun sharedWithBubble(s: RolaiSettings) = Triple(s.roomCode, s.system, s.inputsJson)
 
-        btnSlot1.backgroundTintList = ColorStateList.valueOf(if (activeDiceSlot == "1") activeColor else inactiveColor)
-        btnSlot1.setTextColor(if (activeDiceSlot == "1") textActive else textInactive)
-
-        btnSlot2.backgroundTintList = ColorStateList.valueOf(if (activeDiceSlot == "2") activeColor else inactiveColor)
-        btnSlot2.setTextColor(if (activeDiceSlot == "2") textActive else textInactive)
-
-        btnSlot3.backgroundTintList = ColorStateList.valueOf(if (activeDiceSlot == "3") activeColor else inactiveColor)
-        btnSlot3.setTextColor(if (activeDiceSlot == "3") textActive else textInactive)
+    /** A bolha mudou o sistema ou saiu da sala: a tela acompanha, senao o
+     *  proximo salvar daqui desfaria o que foi feito la. */
+    private fun adoptBubbleChanges() {
+        val settings = RolaiSettings.load(this)
+        val now = sharedWithBubble(settings)
+        val before = known
+        if (now == before) return
+        known = now
+        adopting = true
+        if (now.first != before?.first) editRoomCode.setText(now.first)
+        if (now.second != before?.second || now.third != before.third) {
+            val index = resolveSystemIndex(settings.system)
+            spinnerSystem.setSelection(index)
+            renderInputsForm(index, settings.inputsJson)
+        }
+        adopting = false
+        renderSummaries()
     }
 
     private fun loadIntoViews(settings: RolaiSettings) {
+        known = sharedWithBubble(settings)
         editRoomCode.setText(settings.roomCode)
         editName.setText(settings.playerName)
         editNotation.setText(settings.notation)
@@ -552,7 +590,6 @@ class SettingsActivity : Activity() {
         slot2Style = settings.slotStyle("2")
         slot3Style = settings.slotStyle("3")
         activeDiceSlot = "1"
-        updateSlotButtons()
         loadSlotIntoControls(slot1Style)
 
         seekScale.progress = settings.diceScalePercent
@@ -659,9 +696,14 @@ class SettingsActivity : Activity() {
      * sempre visivel.
      */
     private fun setupCollapsibleSections() {
+        findViewById<View>(R.id.button_macros_copy).setOnClickListener { copyMacros() }
+        findViewById<View>(R.id.button_macros_paste).setOnClickListener { pasteMacros() }
         val prefs = getSharedPreferences(COLLAPSE_PREFS_NAME, MODE_PRIVATE)
         setupCollapsible(
             prefs, "quickroll", R.id.header_quickroll, R.id.chevron_quickroll, R.id.group_quickroll,
+        )
+        setupCollapsible(
+            prefs, "macros", R.id.header_macros, R.id.chevron_macros, R.id.group_macros,
         )
         setupCollapsible(
             prefs, "deck", R.id.header_deck, R.id.chevron_deck, R.id.group_deck,
@@ -693,11 +735,12 @@ class SettingsActivity : Activity() {
         groupId: Int,
     ) {
         val header = findViewById<View>(headerId)
-        val chevron = findViewById<TextView>(chevronId)
+        val chevron = findViewById<View>(chevronId)
         val group = findViewById<View>(groupId)
         fun render(expanded: Boolean) {
             group.visibility = if (expanded) View.VISIBLE else View.GONE
-            chevron.text = if (expanded) "▾" else "▸"
+            chevron.animate().rotation(if (expanded) 180f else 0f).setDuration(150).start()
+            header.stateDescription(getString(if (expanded) R.string.section_open else R.string.section_closed))
         }
         // Default COLAPSADO em todo mundo: a tela nasce enxuta, so os
         // cabecalhos (mais o interruptor mestre, que nao colapsa).
@@ -707,6 +750,95 @@ class SettingsActivity : Activity() {
             prefs.edit().putBoolean(key, expandindo).apply()
             render(expandindo)
         }
+    }
+
+    private fun View.stateDescription(texto: String) =
+        androidx.core.view.ViewCompat.setStateDescription(this, texto)
+
+    // ---------- resumo de cada secao ----------
+
+    /**
+     * Valor atual embaixo do titulo de cada cartao: responde "como esta
+     * configurado?" sem abrir nada. Chamado depois de qualquer gravacao.
+     */
+    private fun renderSummaries() {
+        fun resumo(id: Int, texto: String) {
+            findViewById<TextView>(id).text = texto
+        }
+        val sistema = systemInfos.getOrNull(spinnerSystem.selectedItemPosition)?.label
+            ?: getString(R.string.system_none)
+        resumo(R.id.summary_quickroll, sistema)
+        val estilo = RolaiSettings.matchingPreset(slot1Style)
+            ?.let { RolaiSettings.DICE_PRESET_LABELS[RolaiSettings.DICE_PRESET_IDS.indexOf(it)] }
+            ?: getString(R.string.preset_custom)
+        resumo(R.id.summary_appearance, getString(R.string.summary_appearance, estilo, seekScale.progress))
+        resumo(
+            R.id.summary_deck,
+            getString(
+                if (switchDeckJokers.isChecked) R.string.summary_deck_jokers
+                else R.string.summary_deck_plain,
+            ) + getString(
+                if (switchDeckRemoval.isChecked) R.string.summary_deck_returns
+                else R.string.summary_deck_permanent,
+            ),
+        )
+        resumo(R.id.summary_quality, spinnerQuality.selectedItem?.toString().orEmpty())
+        resumo(R.id.summary_advanced, getString(R.string.summary_advanced))
+        // A explicacao da permissao so interessa a quem ainda nao a deu.
+        resumo(
+            R.id.txt_overlay_hint,
+            getString(
+                if (Settings.canDrawOverlays(this)) R.string.overlay_hint_ready
+                else R.string.overlay_permission_explain,
+            ),
+        )
+        renderMacrosCount()
+    }
+
+    // ---------- rolagens salvas (specs/13-rolagens-salvas.md) ----------
+
+    private fun renderMacrosCount() {
+        val total = MacroStore.load(this).size
+        findViewById<TextView>(R.id.text_macros_count).text =
+            if (total == 0) getString(R.string.macros_none)
+            else resources.getQuantityString(R.plurals.macros_count, total, total)
+    }
+
+    private fun copyMacros() {
+        val macros = MacroStore.load(this)
+        if (macros.isEmpty()) {
+            toast(getString(R.string.macros_none))
+            return
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(
+            android.content.ClipData.newPlainText("rolai macros", Macros.export(macros)),
+        )
+        toast(getString(R.string.macros_copied))
+    }
+
+    private fun pasteMacros() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val texto = clipboard.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        val atuais = MacroStore.load(this)
+        val novas = Macros.import(atuais, texto)
+        if (novas == null) {
+            toast(getString(R.string.macros_paste_invalid))
+            return
+        }
+        val entraram = novas.macros.size - atuais.size
+        if (entraram == 0 && novas.left == 0) {
+            toast(getString(R.string.macros_paste_nothing_new))
+            return
+        }
+        MacroStore.save(this, novas.macros)
+        renderMacrosCount()
+        val importadas = resources.getQuantityString(R.plurals.macros_imported, entraram, entraram)
+        toast(
+            if (novas.left == 0) importadas
+            else importadas + "\n" + getString(R.string.macros_paste_full, novas.left, Macros.MAX_MACROS),
+        )
     }
 
     private fun createRoom(button: android.view.View) {
@@ -744,6 +876,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun saveFromViews() {
+        // Trocar os campos tira o foco do que estava em edicao, e perder o
+        // foco salva: no meio da troca, gravaria metade de cada.
+        if (adopting) return
+        adoptBubbleChanges()
         saveCurrentSlotFromControls()
         val position = spinnerSystem.selectedItemPosition.coerceIn(0, systemIds.size - 1)
         val server = editServer.text.toString().trim()
@@ -791,6 +927,9 @@ class SettingsActivity : Activity() {
                 deckAutoReshuffle = switchDeckAuto.isChecked,
             ),
         )
+        syncPresetSpinner()
+        renderDice()
+        renderSummaries()
         // Toda mudanca vale na hora: sem isto so tinha efeito depois de
         // desligar e religar o botao flutuante, porque a URL do palco e o
         // handshake da sala sao montados no start do servico.
@@ -852,121 +991,122 @@ class SettingsActivity : Activity() {
         )
     }
 
-    /**
-     * Paleta de cores sem dependencia externa: uma fileira de circulos
-     * clicaveis (RolaiSettings.PALETTE). Suficiente pro caso de uso e
-     * previsivel — color picker completo seria biblioteca nova.
-     */
-    /**
-     * (Re)constroi as tres paletas. Reconstruir depois de cada escolha e o
-     * que faz o aro de "selecionada" migrar — a paleta e desenhada uma vez
-     * no onCreate, entao sem isto o indicador ficaria preso na cor inicial.
-     */
-    private fun buildPalettes() {
-        buildPalette(
-            findViewById(R.id.palette_body),
-            getString(R.string.label_color_body),
-            { colorBody },
-        ) { color ->
-            colorBody = color
-            // Harmonia ligada: numero e contorno saem do corpo (ver
-            // DiceHarmony) — evita o dado ilegivel de tres cores soltas.
-            if (switchHarmony.isChecked) {
-                colorNumber = DiceHarmony.numberFor(color)
-                colorOutline = DiceHarmony.outlineFor(color)
-            }
-            renderPreview()
-            saveFromViews()
-            buildPalettes()
-        }
-        buildPalette(
-            findViewById(R.id.palette_number),
-            getString(R.string.label_color_number),
-            { colorNumber },
-        ) { color ->
-            colorNumber = color
-            switchHarmony.isChecked = false
-            renderPreview()
-            saveFromViews()
-            buildPalettes()
-        }
-        buildPalette(
-            findViewById(R.id.palette_outline),
-            getString(R.string.label_color_outline),
-            { colorOutline },
-        ) { color ->
-            colorOutline = color
-            switchHarmony.isChecked = false
-            renderPreview()
-            saveFromViews()
-            buildPalettes()
-        }
+    /** Cor que a paleta esta mudando agora. */
+    private fun targetColor(): String = when (colorTarget) {
+        ColorTarget.BODY -> colorBody
+        ColorTarget.NUMBER -> colorNumber
+        ColorTarget.OUTLINE -> colorOutline
     }
 
-    private fun buildPalette(
-        row: android.widget.LinearLayout,
-        title: String,
-        currentColor: () -> String,
-        onPick: (String) -> Unit,
-    ) {
-        val size = (36 * resources.displayMetrics.density).toInt()
-        val gap = (6 * resources.displayMetrics.density).toInt()
-        row.removeAllViews()
-
-        // Ultima opcao: roda de cores, pra quando a paleta nao tem a cor.
-        val wheel = View(this).apply {
-            background = androidx.core.content.ContextCompat.getDrawable(
-                this@SettingsActivity,
-                R.drawable.ic_color_wheel,
-            )
-            contentDescription = title
-            setOnClickListener {
-                ColorWheelDialog.show(this@SettingsActivity, title, currentColor()) { picked ->
-                    onPick(picked)
+    private fun pickColor(hex: String) {
+        when (colorTarget) {
+            ColorTarget.BODY -> {
+                colorBody = hex
+                // Harmonia ligada: numero e contorno saem do corpo (ver
+                // DiceHarmony) — evita o dado ilegivel de tres cores soltas.
+                if (switchHarmony.isChecked) {
+                    colorNumber = DiceHarmony.numberFor(hex)
+                    colorOutline = DiceHarmony.outlineFor(hex)
                 }
             }
+            ColorTarget.NUMBER -> {
+                colorNumber = hex
+                switchHarmony.isChecked = false
+            }
+            ColorTarget.OUTLINE -> {
+                colorOutline = hex
+                switchHarmony.isChecked = false
+            }
         }
-        row.addView(
-            wheel,
-            android.widget.LinearLayout.LayoutParams(size, size).apply { marginEnd = gap },
+        saveFromViews()
+        buildPalette()
+    }
+
+    /**
+     * Paleta sem dependencia externa: roda de cores + RolaiSettings.PALETTE em
+     * grade, todas a vista. Remontada a cada escolha — e o que faz o aro de
+     * "selecionada" migrar.
+     */
+    private fun buildPalette() {
+        for ((target, id) in COLOR_BUTTONS) {
+            findViewById<View>(id).isSelected = target == colorTarget
+        }
+        val titulo = getString(
+            when (colorTarget) {
+                ColorTarget.BODY -> R.string.label_color_body
+                ColorTarget.NUMBER -> R.string.label_color_number
+                ColorTarget.OUTLINE -> R.string.label_color_outline
+            },
         )
-
-        // Qual esta escolhida: sem isto a paleta nao dava NENHUM indicio do
-        // que estava selecionado — so dava pra saber olhando a previa. Aro
-        // grosso e claro no escolhido, fino e discreto nos demais.
-        val escolhida = currentColor().lowercase()
-        for (hex in RolaiSettings.PALETTE) {
-            val selecionada = hex.equals(escolhida, ignoreCase = true)
-            val dot = View(this).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(android.graphics.Color.parseColor(hex))
-                    setStroke(
-                        ((if (selecionada) 3 else 1) * resources.displayMetrics.density).toInt(),
-                        if (selecionada) android.graphics.Color.WHITE
-                        else android.graphics.Color.argb(0x55, 0xFF, 0xFF, 0xFF),
-                    )
-                }
-                contentDescription = if (selecionada) "cor selecionada" else hex
-                // Sem isto o toque na paleta nao dava retorno nenhum.
-                isClickable = true
-                setOnClickListener { onPick(hex) }
+        val roda = colorCell(
+            ContextCompat.getDrawable(this, R.drawable.ic_color_wheel),
+            getString(R.string.color_wheel),
+            selecionada = false,
+        ) { ColorWheelDialog.show(this, titulo, targetColor(), ::pickColor) }
+        val cores = RolaiSettings.PALETTE.map { hex ->
+            // Sem marcar a escolhida, so dava pra saber olhando a previa.
+            val selecionada = hex.equals(targetColor(), ignoreCase = true)
+            val bola = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(android.graphics.Color.parseColor(hex))
+                setStroke(
+                    (if (selecionada) 3 else 1).dpToPx(),
+                    if (selecionada) android.graphics.Color.WHITE
+                    else android.graphics.Color.argb(0x55, 0xFF, 0xFF, 0xFF),
+                )
             }
-            row.addView(
-                dot,
-                android.widget.LinearLayout.LayoutParams(size, size).apply { marginEnd = gap },
-            )
+            colorCell(bola, hex, selecionada) { pickColor(hex) }
+        }
+
+        val paleta = findViewById<LinearLayout>(R.id.palette)
+        paleta.removeAllViews()
+        for (linha in (listOf(roda) + cores).chunked(PALETTE_COLUMNS)) {
+            val row = LinearLayout(this)
+            linha.forEach { row.addView(it) }
+            // Completa a ultima linha pra manter as colunas alinhadas.
+            repeat(PALETTE_COLUMNS - linha.size) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            paleta.addView(row)
         }
     }
 
-    /** Previa: dado com a cor do corpo, numero e contorno escolhidos. */
-    private fun renderPreview() {
-        previewFrame.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = 18 * resources.displayMetrics.density
-            setColor(android.graphics.Color.parseColor(colorBody))
+    /** Bolinha de 34dp num alvo de toque maior (a celula inteira). */
+    private fun colorCell(
+        desenho: android.graphics.drawable.Drawable?,
+        descricao: String,
+        selecionada: Boolean,
+        onClick: () -> Unit,
+    ): View = android.widget.FrameLayout(this).apply {
+        layoutParams = LinearLayout.LayoutParams(0, 46.dpToPx(), 1f)
+        contentDescription = descricao
+        isSelected = selecionada
+        setOnClickListener { onClick() }
+        val lado = 34.dpToPx()
+        addView(
+            View(context).apply { background = desenho },
+            android.widget.FrameLayout.LayoutParams(lado, lado, android.view.Gravity.CENTER),
+        )
+    }
+
+    /** Os tres dados com as cores de cada um; o ativo fica aceso. */
+    private fun renderDice() {
+        val estilos = mapOf("1" to slot1Style, "2" to slot2Style, "3" to slot3Style)
+        for ((slot, id) in SLOT_DICE) {
+            val estilo = estilos.getValue(slot)
+            findViewById<TextView>(id).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 13f * resources.displayMetrics.density
+                    setColor(android.graphics.Color.parseColor(estilo.body))
+                    setStroke(1.dpToPx(), android.graphics.Color.argb(0x33, 0xFF, 0xFF, 0xFF))
+                }
+                setTextColor(android.graphics.Color.parseColor(estilo.number))
+                setShadowLayer(3f, 0f, 0f, android.graphics.Color.parseColor(estilo.outline))
+            }
         }
-        txtPreview.setTextColor(android.graphics.Color.parseColor(colorNumber))
-        txtPreview.setShadowLayer(3f, 0f, 0f, android.graphics.Color.parseColor(colorOutline))
+        for ((slot, id) in SLOT_BUTTONS) {
+            findViewById<View>(id).isSelected = slot == activeDiceSlot
+        }
     }
 
     private fun updateScaleLabel(percent: Int) {
@@ -1053,7 +1193,9 @@ class SettingsActivity : Activity() {
     private fun setValuesSectionVisible(visible: Boolean) {
         headerValues.visibility = if (visible) View.VISIBLE else View.GONE
         if (!visible) memberFields?.visibility = View.GONE
-        else if (chevronValues.text == "▾") memberFields?.visibility = View.VISIBLE
+        else if (getSharedPreferences(COLLAPSE_PREFS_NAME, MODE_PRIVATE).getBoolean("values", false)) {
+            memberFields?.visibility = View.VISIBLE
+        }
     }
 
     private fun renderMemberFields(info: SystemInfo, inputsJson: String) {
@@ -1080,9 +1222,9 @@ class SettingsActivity : Activity() {
 
     private fun fieldLabel(text: String): TextView = TextView(this).apply {
         this.text = text
-        setTextColor(0xFF8B95A1.toInt())
-        textSize = 12f
-        setPadding(0, 10.dpToPx(), 0, 0)
+        setTextColor(0xFF9AA6B2.toInt())
+        textSize = 13f
+        setPadding(0, 12.dpToPx(), 0, 6.dpToPx())
     }
 
     private fun numberField(input: ProfileInput, valor: String?): EditText = EditText(this).apply {
@@ -1144,13 +1286,25 @@ class SettingsActivity : Activity() {
         colorOutline = preset.outline
         spinnerTexture.setSelection(RolaiSettings.TEXTURE_IDS.indexOf(preset.texture).coerceAtLeast(0))
         spinnerMaterial.setSelection(RolaiSettings.MATERIAL_IDS.indexOf(preset.material).coerceAtLeast(0))
-        buildPalettes()
-        renderPreview()
         saveCurrentSlotFromControls()
+        buildPalette()
     }
 
     companion object {
         private const val REQUEST_NOTIFICATIONS = 1
+
+        /** 7 por linha: roda + 18 cores em 3 linhas, com alvo de ~46dp. */
+        private const val PALETTE_COLUMNS = 7
+
+        private val SLOT_BUTTONS =
+            mapOf("1" to R.id.btn_slot_1, "2" to R.id.btn_slot_2, "3" to R.id.btn_slot_3)
+        private val SLOT_DICE =
+            mapOf("1" to R.id.die_slot_1, "2" to R.id.die_slot_2, "3" to R.id.die_slot_3)
+        private val COLOR_BUTTONS = mapOf(
+            ColorTarget.BODY to R.id.btn_color_body,
+            ColorTarget.NUMBER to R.id.btn_color_number,
+            ColorTarget.OUTLINE to R.id.btn_color_outline,
+        )
 
         // Estado expandido/colapsado de cada secao. Prefs PROPRIA (nao
         // RolaiSettings.PREFS_NAME): e preferencia de INTERFACE, nao uma

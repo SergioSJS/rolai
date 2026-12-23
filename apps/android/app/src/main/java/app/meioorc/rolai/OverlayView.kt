@@ -4,18 +4,25 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
 import android.text.SpannableStringBuilder
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewTreeObserver
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -36,6 +43,7 @@ import app.meioorc.rolai.OverlayPalette.MUTED
 import app.meioorc.rolai.OverlayPalette.PANEL
 import app.meioorc.rolai.OverlayPalette.PARTIAL_TEXT
 import app.meioorc.rolai.OverlayPalette.RIPPLE
+import app.meioorc.rolai.OverlayPalette.ROW_SOLID
 import app.meioorc.rolai.OverlayPalette.SURFACE
 import app.meioorc.rolai.OverlayPalette.TEXT
 import kotlin.math.abs
@@ -50,12 +58,21 @@ import kotlin.math.abs
  *  - FAN: a bolha abre as mini-bolhas — rolar (a ULTima rolagem OU puxada,
  *    o que tiver sido feito por ultimo; ou a configurada se ainda nao rolou
  *    nada), historico, sala e compor (onde mora a secao Baralho tambem);
+ *  - TRAY: a bandeja (QuickTray), que substitui o FAN quando ligada nas
+ *    configuracoes; tocar fora fecha;
+ *  - MACROS: rolagens salvas (specs/13) — um toque rola e fecha; segurar,
+ *    ou "organizar", abre pra editar;
  *  - PANEL: o compositor (chips de dado + notacao digitavel + ROLAR),
- *    aberto pela engrenagem do fan;
+ *    aberto pelo dado de seis faces do fan;
  *  - HISTORY: cartao compacto com o ultimo resultado em destaque e as
  *    ultimas rolagens da sala — abre SO pela mini-bolha do relogio;
  *  - RESULT: flash compacto com o resultado de uma rolagem pelo atalho —
- *    some sozinho em RESULT_FLASH_MS ou ao toque.
+ *    some sozinho em RESULT_FLASH_MS ou ao toque. Os botoes "de novo,
+ *    ajustar, salvar" que o acompanham sao outra janela
+ *    (ResultActionsWindow).
+ *
+ * Segurar a bolha abre as configuracoes; arrastar mostra um X embaixo
+ * (CloseTarget), e soltar nele desliga o botao flutuante.
  *
  * O campo de notacao digitavel exige janela focavel — e o FLAG_NOT_FOCUSABLE
  * e o que impede o overlay de roubar o teclado do app em primeiro plano (o
@@ -108,6 +125,13 @@ class OverlayView(context: Context) {
     /** Desligar o botao flutuante sem passar pela tela de configuracoes. */
     var onCloseOverlay: (() -> Unit)? = null
 
+    /** Bolha solta em cima do X: desliga tambem, avisando como religar. */
+    var onDroppedOnClose: (() -> Unit)? = null
+
+    /** O resultado de uma rolagem saiu da tela (tempo, toque, outro cartao). */
+    var onResultGone: (() -> Unit)? = null
+    val isShowingResult: Boolean get() = mode == Mode.RESULT
+
     /** Acoes de sala do painel do overlay (espelham a tela de config). */
     var onJoinRoom: (() -> Unit)? = null
     var onCreateRoom: (() -> Unit)? = null
@@ -152,7 +176,7 @@ class OverlayView(context: Context) {
     var onRollOverlay: ((notation: String, inputsJson: String) -> Unit)? = null
 
     /**
-     * Botao "compor" do fan (engrenagem): abre o compositor COM os campos
+     * Botao "montar" do fan: abre o compositor COM os campos
      * do sistema ativo, se houver — quem resolve qual sistema esta ativo e
      * o OverlayService (esta view nao sabe de systems.json).
      */
@@ -182,7 +206,40 @@ class OverlayView(context: Context) {
      *  o FLAG_NOT_FOCUSABLE. Quem troca o flag e o OverlayService. */
     var onWindowFocusMode: ((Boolean) -> Unit)? = null
 
-    private enum class Mode { COLLAPSED, FAN, PANEL, HISTORY, ROOM, RESULT }
+    /** Rolagem salva pronta pra lista; `detail` null = nao rola nesta versao. */
+    data class MacroRow(val macro: Macro, val detail: String?)
+
+    /** Mini-bolha do marcador: quem le as rolagens salvas e o Service, que
+     *  responde com [showMacros]. */
+    var onOpenMacros: (() -> Unit)? = null
+    var onRunMacro: ((Macro) -> Unit)? = null
+    var onEditMacro: ((Macro) -> Unit)? = null
+
+    /** "dar nome" depois de salvar com um toque: abre com o nome em edicao. */
+    var onNameMacro: ((Macro) -> Unit)? = null
+    var onMoveMacro: ((id: String, delta: Int) -> Unit)? = null
+    var onMoveMacroTo: ((id: String, index: Int) -> Unit)? = null
+    var onDeleteMacro: ((id: String) -> Unit)? = null
+
+    /** Devolve o que impediu de salvar, ou null se salvou. `id` = atualizar. */
+    var onSaveMacro:
+        ((name: String, action: LastRoll.Action, look: MacroLook, id: String?) -> String?)? = null
+
+    /** Resposta de salvar com um toque; `macro` = a recem-criada, pra dar
+     *  nome. Null quando nao criou (lista cheia, ou ja estava salva). */
+    data class QuickSave(val message: String, val macro: Macro?)
+    var onQuickSave: ((LastRoll.Action) -> QuickSave)? = null
+
+    /** Um toque na bolha abre a bandeja (true) ou o leque. */
+    var opensTray: () -> Boolean = { false }
+
+    /** O Service responde com [showTray]. */
+    var onOpenTray: (() -> Unit)? = null
+    val isTrayOpen: Boolean get() = mode == Mode.TRAY
+    val tray = QuickTray(context)
+    var suggestMacroName: ((LastRoll.Action) -> String)? = null
+
+    private enum class Mode { COLLAPSED, FAN, PANEL, HISTORY, ROOM, MACROS, TRAY, RESULT }
     private var mode = Mode.COLLAPSED
 
     private val bubble: ImageView
@@ -190,6 +247,29 @@ class OverlayView(context: Context) {
     private val panel: LinearLayout
     private val historyPanel: LinearLayout
     private val roomPanel: LinearLayout
+    private val macrosPanel: LinearLayout
+    private lateinit var macrosScroll: MaxHeightScrollView
+    private lateinit var macrosTitle: TextView
+    private lateinit var macrosList: LinearLayout
+    private lateinit var macrosOrganizeButton: TextView
+    private var macroRows: List<MacroRow> = emptyList()
+    private var organizingMacros = false
+    private var confirmingDeleteId: String? = null
+
+    private lateinit var saveMacroBox: LinearLayout
+    private lateinit var saveMacroName: EditText
+    private lateinit var saveMacroButton: TextView
+    private lateinit var saveMacroNewButton: TextView
+    private lateinit var saveMacroMessage: TextView
+    private lateinit var saveMacroLookButton: ImageView
+    private lateinit var saveMacroLookPicker: LinearLayout
+    private var saveMacroLook = MacroLook()
+
+    /** Rolagem salva aberta pra edicao; null = salvar cria uma nova. */
+    private var editingMacro: Macro? = null
+
+    /** Sistema que preencheu a aba Sistema — dono dos campos na tela. */
+    private var activeSystemInfo: SystemInfo? = null
     private lateinit var panelScroll: MaxHeightScrollView
     private lateinit var historyScroll: MaxHeightScrollView
     private lateinit var roomScroll: MaxHeightScrollView
@@ -222,7 +302,7 @@ class OverlayView(context: Context) {
     private lateinit var statusView: TextView
     private lateinit var panelResultView: TextView
     private lateinit var historyResultView: TextView
-    private lateinit var historyLinesView: TextView
+    private lateinit var historyList: LinearLayout
     private lateinit var activityView: TextView
     private lateinit var notationInput: EditText
     private lateinit var rollButton: TextView
@@ -230,7 +310,10 @@ class OverlayView(context: Context) {
     private var deckCount = 1
     private lateinit var deckCountView: TextView
     private var quickNotation: String = ""
-    private val history = ArrayDeque<String>()
+    private class HistoryEntry(val line: String, val action: LastRoll.Action?) {
+        var saved: QuickSave? = null
+    }
+    private val history = ArrayDeque<HistoryEntry>()
 
     private val dp = context.resources.displayMetrics.density
 
@@ -249,8 +332,13 @@ class OverlayView(context: Context) {
             contentDescription = "rolai — abrir acoes de rolagem"
             layoutParams = FrameLayout.LayoutParams(56.dp(), 56.dp())
             setOnClickListener {
-                setMode(if (mode == Mode.FAN) Mode.COLLAPSED else Mode.FAN)
+                when {
+                    mode == Mode.FAN -> setMode(Mode.COLLAPSED)
+                    opensTray() -> onOpenTray?.invoke()
+                    else -> setMode(Mode.FAN)
+                }
             }
+            setOnLongClickListener { onOpenSettings?.invoke(); true }
         }
 
         fan = buildFan(context)
@@ -261,6 +349,8 @@ class OverlayView(context: Context) {
         historyPanel.visibility = View.GONE
         roomPanel = buildRoomPanel(context)
         roomPanel.visibility = View.GONE
+        macrosPanel = buildMacrosPanel(context)
+        macrosPanel.visibility = View.GONE
 
         // Flash de resultado da rolagem pelo atalho: compacto, some sozinho
         // (RESULT_FLASH_MS) ou ao toque. NAO abre o cartao de historico.
@@ -286,10 +376,34 @@ class OverlayView(context: Context) {
         root.addView(panel)
         root.addView(historyPanel)
         root.addView(roomPanel)
+        root.addView(macrosPanel)
         root.addView(resultFlash)
+        tray.view.visibility = View.GONE
+        root.addView(
+            tray.view,
+            FrameLayout.LayoutParams(TRAY_WIDTH_DP.dp(), FrameLayout.LayoutParams.WRAP_CONTENT),
+        )
+        tray.onRepeat = { onQuickRoll?.invoke() }
+        tray.onRollDie = { onRollNotation?.invoke(it) }
+        tray.onRunMacro = { onRunMacro?.invoke(it) }
+        tray.onEditMacro = { onEditMacro?.invoke(it) }
+        tray.onOpenMacros = {
+            organizingMacros = false
+            onOpenMacros?.invoke()
+        }
+        tray.onOpenHistory = { setMode(Mode.HISTORY) }
+        tray.onOpenRoom = { setMode(Mode.ROOM) }
+        tray.onOpenComposer = { onOpenComposer?.invoke() }
+        tray.onOpenSettings = { onOpenSettings?.invoke() }
+        tray.onCollapse = { setMode(Mode.COLLAPSED) }
+        // So a bandeja pede este evento (ver OverlayService.setOverlayFocusable).
+        root.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && isTrayOpen) setMode(Mode.COLLAPSED)
+            false
+        }
     }
 
-    // ---------- fan (3 mini-bolhas) ----------
+    // ---------- fan (mini-bolhas) ----------
 
     private fun buildFan(context: Context): LinearLayout =
         LinearLayout(context).apply {
@@ -305,6 +419,12 @@ class OverlayView(context: Context) {
             }
             addView(miniBubble(context, R.drawable.ic_d20, "rolar") { onQuickRoll?.invoke() })
             addView(
+                miniBubble(context, R.drawable.ic_bookmark, "rolagens salvas") {
+                    organizingMacros = false
+                    onOpenMacros?.invoke()
+                },
+            )
+            addView(
                 miniBubble(context, R.drawable.ic_history, "historico de rolagens") {
                     setMode(Mode.HISTORY)
                 },
@@ -315,7 +435,7 @@ class OverlayView(context: Context) {
                 },
             )
             addView(
-                miniBubble(context, R.drawable.ic_settings, "compor rolagem") {
+                miniBubble(context, R.drawable.ic_dice, "montar rolagem") {
                     onOpenComposer?.invoke()
                 },
             )
@@ -338,10 +458,7 @@ class OverlayView(context: Context) {
             background = rippled(circle(FAN_BG).apply { setStroke(1.dp(), ACCENT) })
             elevation = 6.dp().toFloat()
             contentDescription = description
-            layoutParams = LinearLayout.LayoutParams(44.dp(), 44.dp()).apply {
-                topMargin = 5.dp()
-                bottomMargin = 5.dp()
-            }
+            layoutParams = LinearLayout.LayoutParams(44.dp(), 44.dp())
             setOnClickListener { onClick() }
         }
 
@@ -475,7 +592,7 @@ class OverlayView(context: Context) {
             addView(familyTabsRow, vParams(topMargin = 2))
             addView(systemTitle, vParams(topMargin = 4))
             addView(systemFields, vParams(topMargin = 4))
-            addView(profileRollButton, vParams(topMargin = 8))
+            addView(rollRow(context, profileRollButton), vParams(topMargin = 8))
             addView(pushButton, vParams(topMargin = 6))
         }
 
@@ -561,7 +678,7 @@ class OverlayView(context: Context) {
             addView(rowTop, vParams(topMargin = 4))
             addView(rowBottom, vParams(topMargin = 4))
             addView(notationRow, vParams(topMargin = 6))
-            addView(rollButton, vParams(topMargin = 8))
+            addView(rollRow(context, rollButton), vParams(topMargin = 8))
         }
 
         // ---------- ABA 3: BARALHO ----------
@@ -705,6 +822,7 @@ class OverlayView(context: Context) {
             addView(systemContainer, vParams(topMargin = 4))
             addView(diceContainer, vParams(topMargin = 4))
             addView(deckContainer, vParams(topMargin = 4))
+            addView(buildSaveMacroBox(context), vParams(topMargin = 8))
             addView(panelResultView, vParams(topMargin = 6))
             addView(activityView, vParams(topMargin = 4))
             addView(divider)
@@ -720,6 +838,516 @@ class OverlayView(context: Context) {
             layoutParams = FrameLayout.LayoutParams(300.dp(), FrameLayout.LayoutParams.WRAP_CONTENT)
             addView(panelScroll)
         }
+    }
+
+    // ---------- rolagens salvas (MACROS) ----------
+
+    private fun buildMacrosPanel(context: Context): LinearLayout {
+        macrosTitle = TextView(context).apply {
+            setText(R.string.overlay_macros_title)
+            setTextColor(TEXT)
+            textSize = 15f
+            letterSpacing = 0.02f
+            setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        macrosOrganizeButton = TextView(context).apply {
+            setTextColor(ACCENT_BRIGHT)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            background = rippled(pill(Color.TRANSPARENT))
+            setPadding(10.dp(), 8.dp(), 10.dp(), 8.dp())
+            setOnClickListener {
+                organizingMacros = !organizingMacros
+                confirmingDeleteId = null
+                renderMacros()
+                fitToScreen(macrosScroll)
+            }
+        }
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(macrosTitle)
+            addView(macrosOrganizeButton)
+            addView(collapseButton(context))
+        }
+        macrosList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header)
+            addView(macrosList, vParams(topMargin = 4))
+        }
+        macrosScroll = scrollWrapper(context, body)
+
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardBackground()
+            elevation = 12.dp().toFloat()
+            setPadding(16.dp(), 10.dp(), 16.dp(), 14.dp())
+            layoutParams = FrameLayout.LayoutParams(300.dp(), FrameLayout.LayoutParams.WRAP_CONTENT)
+            addView(macrosScroll)
+        }
+    }
+
+    fun showTray(state: TrayState) {
+        tray.render(state)
+        setMode(Mode.TRAY)
+    }
+
+    /** Lista nova do Service: abre o cartao, ou so atualiza se ja aberto. */
+    fun showMacros(rows: List<MacroRow>) {
+        macroRows = rows
+        renderMacros()
+        if (mode != Mode.MACROS) setMode(Mode.MACROS) else fitToScreen(macrosScroll)
+    }
+
+    private fun renderMacros() {
+        val context = macrosList.context
+        macrosList.removeAllViews()
+        if (macroRows.isEmpty()) organizingMacros = false
+        macrosOrganizeButton.visibility = if (macroRows.isEmpty()) View.GONE else View.VISIBLE
+        macrosOrganizeButton.setText(
+            if (organizingMacros) R.string.overlay_macros_done else R.string.overlay_macros_organize,
+        )
+        if (macroRows.isEmpty()) {
+            macrosList.addView(
+                TextView(context).apply {
+                    setText(R.string.overlay_macros_empty)
+                    setTextColor(MUTED)
+                    textSize = 13f
+                    setLineSpacing(3.dp().toFloat(), 1f)
+                },
+            )
+            macrosList.addView(
+                actionButton(context, R.string.overlay_macros_compose) { onOpenComposer?.invoke() },
+                vParams(topMargin = 10),
+            )
+            return
+        }
+        macroRows.forEachIndexed { i, row ->
+            macrosList.addView(macroRowView(context, row, i), vParams(topMargin = if (i == 0) 2 else 6))
+        }
+    }
+
+    private fun macroRowView(context: Context, row: MacroRow, index: Int): View {
+        val name = TextView(context).apply {
+            text = row.macro.name
+            setTextColor(if (row.detail == null) MUTED else TEXT)
+            textSize = 15f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        val detail = TextView(context).apply {
+            text = row.detail ?: context.getString(R.string.overlay_macros_unavailable)
+            setTextColor(MUTED)
+            textSize = 12f
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = 52.dp()
+            setPadding(12.dp(), 7.dp(), 12.dp(), 7.dp())
+            background = rippled(
+                GradientDrawable().apply {
+                    cornerRadius = 10.dp().toFloat()
+                    // Solida pra arrastar: translucida, o texto da linha de
+                    // baixo aparecia misturado com o da que passa por cima.
+                    setColor(if (organizingMacros) ROW_SOLID else CHIP)
+                    setStroke(1.dp(), BORDER)
+                },
+            )
+            val text = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(name)
+                addView(detail)
+            }
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    if (organizingMacros && macroRows.size > 1) {
+                        addView(grip(context, row, index), LinearLayout.LayoutParams(36.dp(), 44.dp()))
+                    }
+                    if (!row.macro.look.isEmpty) {
+                        addView(
+                            macroBadge(context, row.macro.look),
+                            LinearLayout.LayoutParams(32.dp(), 32.dp()).apply { marginEnd = 10.dp() },
+                        )
+                    }
+                    addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                },
+            )
+            if (organizingMacros) {
+                addView(macroActions(context, row, index), vParams(topMargin = 6))
+            } else if (row.detail != null) {
+                contentDescription = "rolar ${row.macro.name}, ${row.detail}"
+                setOnClickListener { onRunMacro?.invoke(row.macro) }
+                setOnLongClickListener { onEditMacro?.invoke(row.macro); true }
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // as setas fazem o mesmo sem arrastar
+    private fun grip(context: Context, row: MacroRow, index: Int): View =
+        ImageView(context).apply {
+            setImageResource(R.drawable.ic_grip)
+            imageTintList = ColorStateList.valueOf(MUTED)
+            setPadding(0, 10.dp(), 12.dp(), 10.dp())
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setOnTouchListener(
+                RowDrag(macrosList, macrosScroll, index) { onMoveMacroTo?.invoke(row.macro.id, it) },
+            )
+        }
+
+    /** Icone na cor escolhida, sobre a mesma cor bem fraca. */
+    private fun macroBadge(context: Context, look: MacroLook): ImageView =
+        ImageView(context).apply { paintBadge(this, look) }
+
+    private fun paintBadge(view: ImageView, look: MacroLook) {
+        view.setImageResource(look.iconRes)
+        view.imageTintList = ColorStateList.valueOf(look.argb)
+        val pad = 7.dp()
+        view.setPadding(pad, pad, pad, pad)
+        view.background = GradientDrawable().apply {
+            cornerRadius = 8.dp().toFloat()
+            setColor(look.argb and 0x00FFFFFF or 0x33000000)
+        }
+    }
+
+    private fun macroActions(context: Context, row: MacroRow, index: Int): LinearLayout {
+        val id = row.macro.id
+        val confirming = confirmingDeleteId == id
+        fun arrow(glyph: String, label: String, enabled: Boolean, delta: Int) =
+            stepperGlyphButton(context, glyph, "$label ${row.macro.name}") { onMoveMacro?.invoke(id, delta) }
+                .apply { isEnabled = enabled; alpha = if (enabled) 1f else 0.35f }
+        fun weighted() = LinearLayout.LayoutParams(0, 40.dp(), 1f).apply { marginStart = 6.dp() }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(arrow("↑", "subir", index > 0, -1), LinearLayout.LayoutParams(40.dp(), 40.dp()))
+            addView(
+                arrow("↓", "descer", index < macroRows.lastIndex, 1),
+                LinearLayout.LayoutParams(40.dp(), 40.dp()).apply { marginStart = 6.dp() },
+            )
+            addView(
+                actionButton(context, R.string.overlay_macros_edit) { onEditMacro?.invoke(row.macro) }
+                    .apply { isEnabled = row.detail != null; alpha = if (isEnabled) 1f else 0.35f },
+                weighted(),
+            )
+            addView(
+                // Dois toques, como o "Limpar" da web: nao ha desfazer.
+                actionButton(
+                    context,
+                    if (confirming) R.string.overlay_macros_delete_confirm else R.string.overlay_macros_delete,
+                ) {
+                    if (confirming) {
+                        confirmingDeleteId = null
+                        onDeleteMacro?.invoke(id)
+                    } else {
+                        confirmingDeleteId = id
+                        renderMacros()
+                    }
+                }.apply { setTextColor(DANGER) },
+                weighted(),
+            )
+        }
+    }
+
+    // ---------- salvar o que esta montado ----------
+
+    /** ROLAR com o marcador ao lado: guarda o que esta na tela agora. */
+    private fun rollRow(context: Context, button: TextView): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(
+                button,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
+            )
+            addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.ic_bookmark)
+                    imageTintList = ColorStateList.valueOf(ACCENT_BRIGHT)
+                    val pad = 9.dp()
+                    setPadding(pad, pad, pad, pad)
+                    background = rippled(
+                        GradientDrawable().apply {
+                            cornerRadius = 10.dp().toFloat()
+                            setColor(CHIP)
+                            setStroke(1.dp(), BORDER)
+                        },
+                    )
+                    contentDescription = "salvar rolagem"
+                    setOnClickListener { toggleSaveMacro() }
+                },
+                LinearLayout.LayoutParams(46.dp(), 42.dp()).apply { marginStart = 6.dp() },
+            )
+        }
+
+    private fun buildSaveMacroBox(context: Context): LinearLayout {
+        saveMacroName = EditText(context).apply {
+            setHintTextColor(MUTED)
+            setTextColor(TEXT)
+            textSize = 14f
+            setSingleLine()
+            contentDescription = "nome da rolagem"
+            filters = arrayOf(InputFilter.LengthFilter(Macros.MAX_NAME))
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = GradientDrawable().apply {
+                cornerRadius = 8.dp().toFloat()
+                setColor(CHIP)
+                setStroke(1.dp(), BORDER)
+            }
+            setPadding(10.dp(), 9.dp(), 10.dp(), 9.dp())
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_DONE) saveCurrent(editingMacro?.id)
+                actionId == EditorInfo.IME_ACTION_DONE
+            }
+        }
+        saveMacroLookButton = ImageView(context).apply {
+            contentDescription = "ícone e cor"
+            setOnClickListener {
+                saveMacroLookPicker.visibility =
+                    if (saveMacroLookPicker.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                fitToScreen(panelScroll)
+                revealSaveMacro()
+            }
+        }
+        saveMacroLookPicker = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        saveMacroButton = actionButton(context, R.string.overlay_macro_save) {
+            saveCurrent(editingMacro?.id)
+        }
+        saveMacroNewButton = actionButton(context, R.string.overlay_macro_save_new) { saveCurrent(null) }
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(
+                saveMacroButton,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            addView(
+                saveMacroNewButton,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = 6.dp()
+                },
+            )
+        }
+        saveMacroBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(saveMacroLookButton, LinearLayout.LayoutParams(40.dp(), 40.dp()))
+                    addView(
+                        saveMacroName,
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            .apply { marginStart = 6.dp() },
+                    )
+                },
+            )
+            addView(saveMacroLookPicker, vParams(topMargin = 6))
+            addView(actions, vParams(topMargin = 6))
+        }
+        saveMacroMessage = TextView(context).apply {
+            setTextColor(ACCENT_BRIGHT)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(saveMacroBox)
+            addView(saveMacroMessage, vParams(topMargin = 4))
+        }
+    }
+
+    /** Botao e grade de icone/cor, conforme o que esta escolhido agora. */
+    private fun renderMacroLook() {
+        val context = saveMacroLookPicker.context
+        val look = saveMacroLook
+        paintBadge(saveMacroLookButton, look)
+        if (look.isEmpty) {
+            saveMacroLookButton.setImageResource(R.drawable.ic_palette)
+            saveMacroLookButton.imageTintList = ColorStateList.valueOf(MUTED)
+            saveMacroLookButton.background = lookCell(selected = false)
+        }
+        // Tocar no que ja esta escolhido desmarca: e o caminho de volta pro
+        // "sem icone", sem precisar de um botao a mais.
+        fun pick(next: MacroLook) {
+            saveMacroLook = next
+            renderMacroLook()
+        }
+        val icons = MacroLook.ICONS.map { icon ->
+            val selected = icon.id == look.icon
+            ImageView(context).apply {
+                setImageResource(icon.res)
+                imageTintList = ColorStateList.valueOf(if (selected) look.argb else MUTED)
+                setPadding(8.dp(), 8.dp(), 8.dp(), 8.dp())
+                background = lookCell(selected)
+                contentDescription = icon.label
+                isSelected = selected
+                setOnClickListener { pick(look.copy(icon = icon.id.takeUnless { selected })) }
+            }
+        }
+        val colors = MacroLook.COLORS.map { tint ->
+            val selected = tint.id == look.color
+            ImageView(context).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 999f
+                    setColor(tint.argb)
+                    if (selected) setStroke(3.dp(), Color.WHITE)
+                }
+                contentDescription = tint.label
+                isSelected = selected
+                setOnClickListener { pick(look.copy(color = tint.id.takeUnless { selected })) }
+            }
+        }
+        saveMacroLookPicker.removeAllViews()
+        for (row in icons.chunked(LOOK_COLUMNS)) addLookRow(row, LOOK_COLUMNS, 36)
+        addLookRow(colors, colors.size, 28)
+    }
+
+    private fun addLookRow(cells: List<View>, columns: Int, heightDp: Int) {
+        val row = LinearLayout(saveMacroLookPicker.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            weightSum = columns.toFloat()
+        }
+        for (cell in cells) {
+            row.addView(
+                cell,
+                LinearLayout.LayoutParams(0, heightDp.dp(), 1f).apply {
+                    marginStart = 2.dp()
+                    marginEnd = 2.dp()
+                },
+            )
+        }
+        saveMacroLookPicker.addView(row, vParams(topMargin = 4))
+    }
+
+    private fun lookCell(selected: Boolean): RippleDrawable =
+        rippled(
+            GradientDrawable().apply {
+                cornerRadius = 8.dp().toFloat()
+                setColor(CHIP)
+                setStroke(1.dp(), if (selected) saveMacroLook.argb else BORDER)
+            },
+        )
+
+    /** O que ROLAR rolaria agora, na aba aberta — e o que se salva. */
+    private fun currentAction(): LastRoll.Action {
+        val system = activeSystemInfo
+        if (currentPanelTab == PanelTab.SYSTEM && system != null) {
+            return LastRoll.Action.Profile(system.system, currentInputsJson())
+        }
+        val notation = notationInput.text.toString().trim().ifEmpty { quickNotation.ifEmpty { "1d20" } }
+        val overlay = activeOverlayInfo ?: return LastRoll.Action.Notation(notation)
+        return LastRoll.Action.Overlay(overlay.system, notation, currentInputsJson())
+    }
+
+    private fun toggleSaveMacro() {
+        if (saveMacroBox.visibility == View.VISIBLE) {
+            closeSaveMacro()
+            return
+        }
+        openSaveMacro("", MacroLook())
+        focusMacroName()
+    }
+
+    private fun focusMacroName() {
+        saveMacroName.requestFocus()
+        saveMacroName.selectAll()
+        val imm = root.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        if (saveMacroName.hasWindowFocus()) {
+            saveMacroName.post { imm.showSoftInput(saveMacroName, 0) }
+            return
+        }
+        // Painel recem-aberto: a janela so vira focavel no proximo layout, e
+        // pedir o teclado antes disso e ignorado sem aviso.
+        val observer = saveMacroName.viewTreeObserver
+        observer.addOnWindowFocusChangeListener(
+            object : ViewTreeObserver.OnWindowFocusChangeListener {
+                override fun onWindowFocusChanged(hasFocus: Boolean) {
+                    if (!hasFocus) return
+                    saveMacroName.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                    if (saveMacroBox.visibility != View.VISIBLE) return
+                    saveMacroName.post { imm.showSoftInput(saveMacroName, 0) }
+                }
+            },
+        )
+    }
+
+    private fun openSaveMacro(name: String, look: MacroLook) {
+        saveMacroMessage.visibility = View.GONE
+        saveMacroLook = look
+        saveMacroLookPicker.visibility = View.GONE
+        renderMacroLook()
+        saveMacroName.setText(name)
+        saveMacroName.setSelection(saveMacroName.text.length)
+        saveMacroName.hint = suggestMacroName?.invoke(currentAction()).orEmpty()
+        val editing = editingMacro != null
+        saveMacroButton.setText(if (editing) R.string.overlay_macro_update else R.string.overlay_macro_save)
+        saveMacroNewButton.visibility = if (editing) View.VISIBLE else View.GONE
+        saveMacroBox.visibility = View.VISIBLE
+        fitToScreen(panelScroll)
+        revealSaveMacro()
+    }
+
+    private fun closeSaveMacro() {
+        editingMacro = null
+        if (!::saveMacroBox.isInitialized) return
+        saveMacroBox.visibility = View.GONE
+        saveMacroMessage.visibility = View.GONE
+        hideKeyboard()
+    }
+
+    private fun saveCurrent(id: String?) {
+        val action = currentAction()
+        val name = saveMacroName.text.toString().trim()
+            .ifEmpty { suggestMacroName?.invoke(action).orEmpty() }
+        val problem = onSaveMacro?.invoke(name, action, saveMacroLook, id)
+        if (problem == null) closeSaveMacro()
+        saveMacroMessage.text =
+            problem ?: root.context.getString(R.string.overlay_macro_saved, name)
+        saveMacroMessage.setTextColor(if (problem == null) ACCENT_BRIGHT else FAILURE_TEXT)
+        saveMacroMessage.visibility = View.VISIBLE
+        revealSaveMacro()
+    }
+
+    /** Com o celular deitado o painel ja ocupa a tela toda, e a caixa de nome
+     *  (ou o "salva") nascia abaixo da dobra: parecia que nada aconteceu. */
+    private fun revealSaveMacro() {
+        val area = saveMacroBox.parent as View
+        panelScroll.post {
+            area.requestRectangleOnScreen(Rect(0, 0, area.width, area.height), false)
+        }
+    }
+
+    /** Chamado pelo Service DEPOIS do openComposer, com o painel ja montado
+     *  pro sistema da rolagem: falta a notacao. */
+    fun prefill(action: LastRoll.Action) {
+        when (action) {
+            is LastRoll.Action.Notation -> {
+                setPanelTab(PanelTab.DICE)
+                notationInput.setText(action.notation)
+            }
+            is LastRoll.Action.Overlay -> notationInput.setText(action.notation)
+            else -> {}
+        }
+    }
+
+    /** Preenchido e com a caixa de nome aberta. `naming`: veio so dar nome,
+     *  entao o teclado ja abre; editando os dados ele cobriria os campos. */
+    fun startEditing(macro: Macro, naming: Boolean = false) {
+        prefill(macro.action)
+        editingMacro = macro
+        openSaveMacro(macro.name, macro.look)
+        if (naming) focusMacroName()
     }
 
     // ---------- cartao de historico (HISTORY) ----------
@@ -744,17 +1372,12 @@ class OverlayView(context: Context) {
             visibility = View.GONE
         }
 
-        historyLinesView = TextView(context).apply {
-            setTextColor(TEXT)
-            textSize = 12.5f
-            setLineSpacing(4.dp().toFloat(), 1.0f)
-            setText(R.string.overlay_history_empty)
-        }
+        historyList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(header)
-            addView(historyLinesView, vParams(topMargin = 12))
+            addView(historyList, vParams(topMargin = 8))
         }
         historyScroll = scrollWrapper(context, body)
 
@@ -866,6 +1489,8 @@ class OverlayView(context: Context) {
      */
     fun openComposer(info: SystemInfo?, saved: Map<String, String>) {
         activeOverlayInfo = info?.takeIf { it.isOverlay }
+        activeSystemInfo = info?.takeUnless { it.isOverlay }
+        closeSaveMacro()
         val isOverlay = info?.isOverlay == true
         val isInfaernum = info?.system?.startsWith("infaernum") == true
         val hasSystem = info != null && (info.needsForm || isInfaernum || isOverlay)
@@ -1167,19 +1792,80 @@ class OverlayView(context: Context) {
     }
 
     private fun renderHistory() {
-        val lines = history.toList().reversed().take(HISTORY_CARD_LINES)
-        if (lines.isEmpty()) {
-            historyLinesView.text = historyLinesView.context.getString(R.string.overlay_history_empty)
+        val context = historyList.context
+        historyList.removeAllViews()
+        if (history.isEmpty()) {
+            historyList.addView(historyText(context, context.getString(R.string.overlay_history_empty)))
             return
         }
-        val ssb = SpannableStringBuilder()
-        for (i in lines.indices) {
-            ssb.append(ResultSpans.ofLine(lines[i]))
-            if (i < lines.size - 1) {
-                ssb.append("\n\n")
-            }
+        for (entry in history.toList().reversed().take(HISTORY_CARD_LINES)) {
+            historyList.addView(historyRow(context, entry), vParams(topMargin = 2))
         }
-        historyLinesView.text = ssb
+    }
+
+    private fun historyText(context: Context, line: CharSequence): TextView =
+        TextView(context).apply {
+            text = line
+            setTextColor(TEXT)
+            textSize = 12.5f
+            setLineSpacing(4.dp().toFloat(), 1.0f)
+            setPadding(0, 7.dp(), 0, 7.dp())
+        }
+
+    /** Linha do historico; a que da pra repetir tem o marcador de salvar. */
+    private fun historyRow(context: Context, entry: HistoryEntry): View {
+        val line = historyText(context, ResultSpans.ofLine(entry.line))
+        val action = entry.action ?: return line
+        val saved = entry.saved
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(line, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.ic_bookmark)
+                    imageTintList = ColorStateList.valueOf(if (saved == null) MUTED else ACCENT_BRIGHT)
+                    setPadding(11.dp(), 11.dp(), 11.dp(), 11.dp())
+                    background = rippled(pill(Color.TRANSPARENT), pill(Color.WHITE))
+                    contentDescription = "salvar esta rolagem"
+                    isEnabled = saved == null
+                    setOnClickListener {
+                        // Um aviso por vez: o da linha anterior ja foi lido.
+                        history.forEach { it.saved = null }
+                        entry.saved = onQuickSave?.invoke(action)
+                        renderHistory()
+                        fitToScreen(historyScroll)
+                    }
+                },
+                LinearLayout.LayoutParams(40.dp(), 40.dp()),
+            )
+        }
+        if (saved == null) return row
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(row)
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(
+                        TextView(context).apply {
+                            text = saved.message
+                            setTextColor(ACCENT_BRIGHT)
+                            textSize = 12f
+                        },
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                    )
+                    saved.macro?.let { macro ->
+                        addView(
+                            actionButton(context, R.string.overlay_macro_rename) {
+                                onNameMacro?.invoke(macro)
+                            }.apply { setPadding(14.dp(), 9.dp(), 14.dp(), 9.dp()) },
+                        )
+                    }
+                },
+            )
+        }
     }
 
     // ---------- pecas compartilhadas ----------
@@ -1466,6 +2152,8 @@ class OverlayView(context: Context) {
     /** Alterna entre as abas Sistema, Dados e Baralho no painel do overlay. */
     fun setPanelTab(tab: PanelTab) {
         currentPanelTab = tab
+        // Outra aba = outra rolagem: o nome digitado era pra anterior.
+        closeSaveMacro()
         if (!::systemContainer.isInitialized || !::diceContainer.isInitialized || !::deckContainer.isInitialized) return
         systemContainer.visibility = if (tab == PanelTab.SYSTEM) View.VISIBLE else View.GONE
         diceContainer.visibility = if (tab == PanelTab.DICE) View.VISIBLE else View.GONE
@@ -1500,6 +2188,13 @@ class OverlayView(context: Context) {
         if (mode == Mode.RESULT) setMode(Mode.COLLAPSED)
     }
 
+    /** Recomeca a contagem do resultado na tela (mexeram nos botoes dele). */
+    fun holdResult() {
+        if (mode != Mode.RESULT) return
+        root.removeCallbacks(hideResultRunnable)
+        root.postDelayed(hideResultRunnable, RESULT_FLASH_MS)
+    }
+
     private fun setMode(newMode: Mode) {
         // Fechando o painel (nao rolando): adota o que foi composto (ver
         // onComposedNotation). SO em COLLAPSED — nao em RESULT: toda rolagem
@@ -1526,9 +2221,14 @@ class OverlayView(context: Context) {
                 onPersistSystemInputs?.invoke(currentInputsJson(), overlayNotation)
             }
         }
+        if (newMode != Mode.PANEL) closeSaveMacro()
+        rememberOrRestoreBubble(from = mode, to = newMode)
         mode = newMode
         bubble.visibility =
-            if (newMode == Mode.PANEL || newMode == Mode.HISTORY || newMode == Mode.ROOM) {
+            if (
+                newMode == Mode.PANEL || newMode == Mode.HISTORY ||
+                newMode == Mode.ROOM || newMode == Mode.MACROS || newMode == Mode.TRAY
+            ) {
                 View.GONE
             } else {
                 View.VISIBLE
@@ -1537,15 +2237,24 @@ class OverlayView(context: Context) {
         panel.visibility = if (newMode == Mode.PANEL) View.VISIBLE else View.GONE
         historyPanel.visibility = if (newMode == Mode.HISTORY) View.VISIBLE else View.GONE
         roomPanel.visibility = if (newMode == Mode.ROOM) View.VISIBLE else View.GONE
+        macrosPanel.visibility = if (newMode == Mode.MACROS) View.VISIBLE else View.GONE
+        tray.view.visibility = if (newMode == Mode.TRAY) View.VISIBLE else View.GONE
         resultFlash.visibility = if (newMode == Mode.RESULT) View.VISIBLE else View.GONE
+        alignBubble(besideResult = newMode == Mode.RESULT)
         when (newMode) {
             Mode.PANEL -> fitToScreen(panelScroll)
             Mode.HISTORY -> fitToScreen(historyScroll)
             Mode.ROOM -> fitToScreen(roomScroll)
+            Mode.MACROS -> fitToScreen(macrosScroll)
+            Mode.TRAY -> fitToScreen(tray.scroll)
+            Mode.FAN -> {
+                spaceFan()
+                root.post { keepOnScreen(clampX = false) }
+            }
             else -> {}
         }
         root.removeCallbacks(hideResultRunnable)
-        if (newMode == Mode.RESULT) root.postDelayed(hideResultRunnable, RESULT_FLASH_MS)
+        if (newMode == Mode.RESULT) holdResult() else onResultGone?.invoke()
         // Campo de texto = janela focavel. PANEL agora cobre tanto o
         // compositor quanto os campos do sistema (CD, modificador...),
         // mesclados na mesma janela — nao ha mais Mode.SYSTEM separado.
@@ -1595,14 +2304,15 @@ class OverlayView(context: Context) {
         if (mode != Mode.PANEL) setMode(Mode.RESULT)
     }
 
-    /** Anexa uma linha de atividade da sala (rolagens, nossas e dos outros). */
-    fun addActivityLine(line: String) {
-        history.addLast(line)
+    /** Anexa uma linha de atividade da sala (rolagens, nossas e dos outros).
+     *  `action` = o que rolar de novo, se der pra salvar a partir dali. */
+    fun addActivityLine(line: String, action: LastRoll.Action? = null) {
+        history.addLast(HistoryEntry(line, action))
         while (history.size > MAX_HISTORY) history.removeFirst()
         val recent = history.toList().takeLast(MAX_ACTIVITY_LINES)
         val ssb = SpannableStringBuilder()
         for (i in recent.indices) {
-            ssb.append(ResultSpans.ofLine(recent[i]))
+            ssb.append(ResultSpans.ofLine(recent[i].line))
             if (i < recent.size - 1) ssb.append("\n")
         }
         activityView.text = ssb
@@ -1620,9 +2330,13 @@ class OverlayView(context: Context) {
         this.windowManager = windowManager
         this.windowParams = params
         val listener = DragTouchListener(windowManager, params)
-        bubble.setOnTouchListener(listener)
+        // So a bolha fecha no X e abre as configuracoes ao segurar: cabecalho
+        // de cartao aberto e arrastado pra ler o que esta embaixo.
+        bubble.setOnTouchListener(DragTouchListener(windowManager, params, isBubble = true))
         dragHandle.setOnTouchListener(listener)
         historyDragHandle.setOnTouchListener(listener)
+        macrosTitle.setOnTouchListener(listener)
+        tray.dragHandle.setOnTouchListener(listener)
     }
 
     /**
@@ -1642,60 +2356,149 @@ class OverlayView(context: Context) {
         val metrics = root.resources.displayMetrics
         val margin = 32.dp()
         scroll.maxHeightPx = (metrics.heightPixels - margin).coerceAtLeast(120.dp())
+        root.post { keepOnScreen(clampX = true) }
+    }
+
+    /** O resultado e mais largo que a bolha e estica a janela. Com ela na
+     *  borda direita, a bolha (alinhada ao inicio) pulava pra esquerda
+     *  enquanto o resultado aparecia, e voltava sozinha depois. */
+    private fun alignBubble(besideResult: Boolean) {
+        val params = windowParams ?: return
+        val onRight = params.x > root.resources.displayMetrics.widthPixels / 2
+        val side = if (besideResult && onRight) Gravity.END else Gravity.START
+        bubble.layoutParams = (bubble.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = Gravity.TOP or side
+        }
+    }
+
+    /** Celular deitado: cinco mini-bolhas com o respiro normal passam da
+     *  altura das telas mais baixas, e a ultima saia cortada. */
+    private fun spaceFan() {
+        val metrics = root.resources.displayMetrics
+        val gap = (if (metrics.heightPixels / metrics.density < SHORT_SCREEN_DP) 2 else 5).dp()
+        for (i in 0 until fan.childCount) {
+            val child = fan.getChildAt(i)
+            (child.layoutParams as LinearLayout.LayoutParams).apply {
+                topMargin = gap
+                bottomMargin = gap
+            }
+        }
+        fan.requestLayout()
+    }
+
+    /** Traz a janela pra dentro da tela com o tamanho que ela tem AGORA.
+     *  O fan passa `clampX = false`: ele tem a largura da bolha, e mexer no
+     *  X dela so a faria pular da borda. */
+    private fun keepOnScreen(clampX: Boolean) {
         val wm = windowManager ?: return
         val params = windowParams ?: return
-        root.post {
-            val width = root.width
-            val height = root.height
-            if (width <= 0 || height <= 0) return@post
-            val maxX = (metrics.widthPixels - width).coerceAtLeast(0)
-            val maxY = (metrics.heightPixels - height).coerceAtLeast(0)
-            val clampedX = params.x.coerceIn(0, maxX)
-            val clampedY = params.y.coerceIn(0, maxY)
-            if (clampedX != params.x || clampedY != params.y) {
-                params.x = clampedX
-                params.y = clampedY
+        val metrics = root.resources.displayMetrics
+        val width = root.width
+        val height = root.height
+        if (width <= 0 || height <= 0) return
+        val maxX = (metrics.widthPixels - width).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - height).coerceAtLeast(0)
+        val clampedX = if (clampX) params.x.coerceIn(0, maxX) else params.x
+        val clampedY = params.y.coerceIn(0, maxY)
+        if (clampedX != params.x || clampedY != params.y) {
+            params.x = clampedX
+            params.y = clampedY
+            wm.updateViewLayout(root, params)
+        }
+    }
+
+    /**
+     * Abrir um cartao pode empurrar a janela pra ele caber (keepOnScreen).
+     * Sem guardar de onde ela saiu, a bolha recolhida ficava onde o CARTAO
+     * coube: encostada na direita ou embaixo, a cada abrir e fechar ela
+     * aparecia mais pro meio da tela, por cima do que a pessoa esta lendo.
+     */
+    private var bubbleHome: Pair<Int, Int>? = null
+
+    private fun rememberOrRestoreBubble(from: Mode, to: Mode) {
+        val wm = windowManager ?: return
+        val params = windowParams ?: return
+        fun small(m: Mode) = m == Mode.COLLAPSED || m == Mode.RESULT
+        if (small(from) && !small(to)) {
+            bubbleHome = params.x to params.y
+        } else if (small(to)) {
+            val (x, y) = bubbleHome ?: return
+            bubbleHome = null
+            if (x != params.x || y != params.y) {
+                params.x = x
+                params.y = y
                 wm.updateViewLayout(root, params)
             }
         }
     }
 
+    private val closeTarget = CloseTarget(context)
+
+    /** A bolha vai sair da tela: nada agendado pode mexer nela depois, e o X
+     *  nao pode ficar pra tras se ela sair no meio do arrasto. */
+    fun dispose() {
+        root.removeCallbacks(hideResultRunnable)
+        closeTarget.hide()
+    }
+
     private inner class DragTouchListener(
         private val windowManager: WindowManager,
         private val params: WindowManager.LayoutParams,
+        private val isBubble: Boolean = false,
     ) : View.OnTouchListener {
         private var startX = 0
         private var startY = 0
         private var touchX = 0f
         private var touchY = 0f
         private var moved = false
+        private var longPressed = false
+        private var overClose = false
+        private val longPress = Runnable {
+            longPressed = true
+            bubble.performLongClick()
+        }
 
         override fun onTouch(view: View, event: MotionEvent): Boolean {
-            when (event.action) {
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = params.x
                     startY = params.y
                     touchX = event.rawX
                     touchY = event.rawY
                     moved = false
+                    longPressed = false
+                    overClose = false
+                    if (isBubble) {
+                        view.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+                    }
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (longPressed) return true
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
-                    if (abs(dx) > TOUCH_SLOP_DP.dp() || abs(dy) > TOUCH_SLOP_DP.dp()) moved = true
+                    if (!moved && (abs(dx) > TOUCH_SLOP_DP.dp() || abs(dy) > TOUCH_SLOP_DP.dp())) {
+                        moved = true
+                        view.removeCallbacks(longPress)
+                        if (isBubble) closeTarget.show(windowManager)
+                    }
                     if (moved) {
+                        overClose = closeTarget.track(event.rawX, event.rawY)
                         params.x = startX + dx
                         params.y = startY + dy
                         windowManager.updateViewLayout(root, params)
                     }
                     return true
                 }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        view.performClick()
-                    } else {
-                        snapToEdge()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val released = event.actionMasked == MotionEvent.ACTION_UP
+                    view.removeCallbacks(longPress)
+                    closeTarget.hide()
+                    when {
+                        longPressed -> {}
+                        moved && overClose && released -> onDroppedOnClose?.invoke()
+                        moved -> snapToEdge()
+                        released -> view.performClick()
                     }
                     return true
                 }
@@ -1706,21 +2509,37 @@ class OverlayView(context: Context) {
         // Ancora na borda mais proxima (spec: "ancoravel na borda").
         private fun snapToEdge() {
             val screenWidth = root.resources.displayMetrics.widthPixels
-            val width = if (root.width > 0) root.width else 56.dp()
+            val bolha = 56.dp() + root.paddingLeft + root.paddingRight
+            // Com o resultado ao lado, a janela e mais larga que a bolha: por
+            // ela, a bolha pararia longe da borda quando o resultado sumisse.
+            val width = if (isBubble || root.width == 0) bolha else root.width
             params.x = if (params.x + width / 2 < screenWidth / 2) 0 else screenWidth - width
             windowManager.updateViewLayout(root, params)
+            // Arrastou com um cartao aberto: a bolha volta pra borda que a
+            // pessoa escolheu agora, nao pra de antes de abrir.
+            if (bubbleHome != null) {
+                bubbleHome = (if (params.x == 0) 0 else screenWidth - bolha) to params.y
+            }
         }
     }
 
     companion object {
         /** Espaco pra sombra do elevation desenhar sem ser cortada. */
         const val SHADOW_PAD_DP = 12
+
+        /** Abaixo disto o fan aperta o respiro entre as mini-bolhas. */
+        private const val SHORT_SCREEN_DP = 480
         private const val MAX_ACTIVITY_LINES = 3
         private const val HISTORY_CARD_LINES = 20
         private const val MAX_HISTORY = 40
 
-        /** Tempo do flash de resultado na tela antes de sumir sozinho. */
-        private const val RESULT_FLASH_MS = 6_000L
+        /** Tempo do resultado na tela antes de sumir sozinho. O mesmo da
+         *  placa do palco (STREAM_RESULT_MS no apps/web): um sumindo antes do
+         *  outro parecia defeito. */
+        private const val RESULT_FLASH_MS = 8_000L
+
+        private const val LOOK_COLUMNS = 7
+        private const val TRAY_WIDTH_DP = 316
 
         // Rotulos de dado dos chips ("F" = dado Fate/Fudge, "C" = Carta de baralho).
         private val DICE_KEYS = listOf("2", "3", "4", "6", "8", "10", "12", "20", "66", "100", "F", "C")

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lista suspensa com a cara de campo e seta a vista. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#4025C48F">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="12dp" />
+            <solid android:color="#0B0F12" />
+            <stroke
+                android:width="1dp"
+                android:color="#24FFFFFF" />
+        </shape>
+    </item>
+    <item
+        android:width="22dp"
+        android:height="22dp"
+        android:drawable="@drawable/ic_expand"
+        android:end="12dp"
+        android:gravity="end|center_vertical" />
+</ripple>

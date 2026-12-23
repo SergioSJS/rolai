@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ConnectionStatus } from "../room/reducer";
+import { LOGO_FACETS } from "../logoPath";
 import { AboutIcon, HelpIcon, RoomIcon, ServerIcon, SettingsIcon } from "./Glyphs";
 
 interface MenuBarProps {
@@ -73,14 +74,12 @@ export function MenuBar({
         <svg
           className="logo"
           viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinejoin="round"
+          fill="currentColor"
           aria-hidden
         >
-          <polygon points="12,2 21,7.2 21,16.8 12,22 3,16.8 3,7.2" />
-          <polygon points="12,6.5 16.5,15.5 7.5,15.5" />
+          {LOGO_FACETS.map(([d, opacity]) => (
+            <path key={d} d={d} opacity={opacity} />
+          ))}
         </svg>
         <span className="brand-name">Rolaí</span>
       </div>

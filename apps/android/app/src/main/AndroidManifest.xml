@@ -36,6 +36,7 @@
         -->
         <activity
             android:name=".SettingsActivity"
+            android:theme="@style/Theme.Rolai.Settings"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>

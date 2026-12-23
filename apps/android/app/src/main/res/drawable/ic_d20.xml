@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- d20 (icosaedro visto de frente): hexagono externo + face de cima
-     vazada. Mesmo desenho do logo do apps/web (MenuBar.tsx), pra marca
-     bater entre web e Android. Usado na bolha do overlay e na notificacao. -->
+<!-- d20 de uma cor: bolha do overlay e notificacao.
+     Gerado por apps/web/scripts/build-icons.mjs. Nao edite a mao. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -10,6 +9,42 @@
     android:tint="#FFFFFF">
     <path
         android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M12,1.4 L22,7.1 L22,16.9 L12,22.6 L2,16.9 L2,7.1 Z M12,6.2 L16.8,15.6 L7.2,15.6 Z" />
+        android:fillAlpha="0.88"
+        android:pathData="M12.02,4.58 L4.94,12.35 L15.08,14.40 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="1.00"
+        android:pathData="M11.19,4.25 L4.49,11.60 L4.02,4.72 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.72"
+        android:pathData="M12.88,4.51 L15.88,14.15 L21.55,8.27 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.75"
+        android:pathData="M12.99,3.64 L14.79,2.11 L19.99,6.67 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.92"
+        android:pathData="M12.04,3.35 L13.16,2.39 L8.28,3.60 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.58"
+        android:pathData="M4.91,13.20 L14.90,15.22 L9.30,21.70 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.78"
+        android:pathData="M3.70,12.49 L2.41,14.24 L3.40,8.05 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.52"
+        android:pathData="M4.07,13.40 L2.29,15.82 L7.82,20.67 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M16.28,14.95 L20.14,18.79 L21.65,9.38 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M15.71,15.57 L19.60,19.44 L10.39,21.72 Z" />
 </vector>

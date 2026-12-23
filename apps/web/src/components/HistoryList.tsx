@@ -1,8 +1,16 @@
+import { useMemo, useState } from "react";
 import type { HistoryEntry } from "../room/reducer";
 import type { RollResult } from "@rolai/rules-engine";
 import { dieFaceLabel, displayGroups, groupLabel, outcomeLabel, outcomeTone } from "../format";
 import { cardLabel, deckConfigChangeLabel, isRedSuit } from "../cardFormat";
 import { PlayerTag } from "./PlayerTag";
+import { BookmarkIcon } from "./Glyphs";
+import { MacroNameForm } from "./MacroNameForm";
+import { assertRollable, suggestName } from "../macros";
+import type { MacroContent } from "../macros";
+import { getProfile } from "../profiles";
+import { loadSources, sourceOf } from "../rollSources";
+import type { MacroStore } from "../useMacros";
 import { entryStamp } from "../room/hidden";
 import type { DiceStyle, DiceStyles } from "../settings";
 
@@ -170,6 +178,10 @@ function entryDetail(entry: HistoryEntry) {
   }
 }
 
+function profileOf(content: MacroContent) {
+  return content.kind === "notation" ? undefined : getProfile(content.system);
+}
+
 // Hora no fuso de QUEM ESTA OLHANDO, a partir do carimbo do servidor: a
 // mesa inteira ve a mesma ordem, cada um no proprio fuso
 // (specs/09-limpar-historico.md). Carimbo invalido nao mostra nada — hora
@@ -181,7 +193,23 @@ function localTimeLabel(entry: HistoryEntry): string | null {
   return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
-export function HistoryList({ entries }: { entries: HistoryEntry[] }) {
+interface HistoryListProps {
+  entries: HistoryEntry[];
+  /** Rolagens salvas; ausente = historico sem o marcador de salvar. */
+  macros?: MacroStore | undefined;
+}
+
+export function HistoryList({ entries, macros }: HistoryListProps) {
+  // Timestamp da rolagem com o formulario de nome aberto, e da ultima salva.
+  const [saving, setSaving] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const sources = useMemo(
+    () => loadSources(window.localStorage),
+    // Rolagem nova = entrada nova, e a origem ja foi gravada antes dela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [entries],
+  );
+
   if (entries.length === 0) {
     return (
       <div className="history-empty">
@@ -207,14 +235,62 @@ export function HistoryList({ entries }: { entries: HistoryEntry[] }) {
     <ul className="history">
       {[...entries].reverse().map((entry, i) => {
         const hora = localTimeLabel(entry);
+        const content =
+          macros && entry.type === "roll" ? sourceOf(sources, entry.result) : null;
+        const stamp = entry.type === "roll" ? entry.result.timestamp : "";
         return (
-          <li key={`${entry.type}-${i}`}>
+          // Conta a partir do FIM da lista: rolagem nova entra no topo, e pela
+          // ordem de exibicao ela herdaria o formulario aberto da de baixo.
+          <li key={`${entry.type}-${entries.length - i}`}>
             <PlayerTag name={entry.player} style={entry.type === "roll" ? entry.style : undefined} />
             {entryDetail(entry)}
             {hora !== null && (
               <time className="history-time" dateTime={entryStamp(entry)}>
                 {hora}
               </time>
+            )}
+            {macros && content !== null && (
+              <button
+                type="button"
+                className="icon-button history-save"
+                aria-label={`Salvar rolagem ${content.kind === "profile" ? suggestName(content, getProfile(content.system)) : content.notation}`}
+                title="Salvar rolagem"
+                aria-expanded={saving === stamp}
+                onClick={() => {
+                  setSaved(null);
+                  setSaving(saving === stamp ? null : stamp);
+                }}
+              >
+                <BookmarkIcon />
+              </button>
+            )}
+            {macros && content !== null && saving === stamp && (
+              <MacroNameForm
+                className="save-macro history-save-form"
+                suggestedName={suggestName(content, profileOf(content))}
+                editing={null}
+                focusOnOpen
+                onSave={(name, look) => {
+                  try {
+                    assertRollable(content, profileOf(content));
+                    return macros.add(name, content, look)
+                      ? null
+                      : "Limite de rolagens salvas atingido.";
+                  } catch (err) {
+                    return err instanceof Error ? err.message : String(err);
+                  }
+                }}
+                onSaved={(name) => {
+                  setSaving(null);
+                  setSaved(`${stamp}|${name}`);
+                }}
+                onCancel={() => setSaving(null)}
+              />
+            )}
+            {stamp !== "" && saved?.startsWith(`${stamp}|`) && (
+              <p className="save-macro-done history-save-form" role="status">
+                "{saved.slice(stamp.length + 1)}" salva.
+              </p>
             )}
           </li>
         );

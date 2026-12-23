@@ -47,6 +47,14 @@ class HeadlessRoller(
     private var pageReady = false
     private var destroyed = false
 
+    /**
+     * De qual chamada e o resultado sendo entregue AGORA (so vale dentro dos
+     * callbacks). Duas rolagens podem estar no ar ao mesmo tempo — a fila
+     * espera a pagina carregar — e "a ultima pedida" seria a errada.
+     */
+    var deliveringId: String? = null
+        private set
+
     private val webView: WebView
 
     init {
@@ -87,25 +95,28 @@ class HeadlessRoller(
 
     /**
      * Rola notacao camada 1 (ex: "2d6"). Resultado chega no onResult.
+     * Devolve o id da chamada (ver [deliveringId]), como as outras de rolar.
      * `optionsJson` (opcional) e o RollOptions do rules-engine serializado
      * — so usado por testes (fila `deterministic`), nunca em producao.
      */
-    fun roll(notation: String, optionsJson: String? = null) {
+    fun roll(notation: String, optionsJson: String? = null): String {
         val id = nextCallbackId()
         eval(
             "rolai.roll(${JSONObject.quote(notation)}, ${JSONObject.quote(id)}" +
                 (optionsJson?.let { ", ${JSONObject.quote(it)}" } ?: "") + ")",
         )
+        return id
     }
 
     /** Rola via profile de sistema com inputs do jogador (JSON). */
-    fun rollWithProfile(system: String, inputsJson: String, optionsJson: String? = null) {
+    fun rollWithProfile(system: String, inputsJson: String, optionsJson: String? = null): String {
         val id = nextCallbackId()
         eval(
             "rolai.rollWithProfile(${JSONObject.quote(system)}, " +
                 "${JSONObject.quote(inputsJson)}, ${JSONObject.quote(id)}" +
                 (optionsJson?.let { ", ${JSONObject.quote(it)}" } ?: "") + ")",
         )
+        return id
     }
 
     /**
@@ -119,13 +130,14 @@ class HeadlessRoller(
         notation: String,
         inputsJson: String,
         optionsJson: String? = null,
-    ) {
+    ): String {
         val id = nextCallbackId()
         eval(
             "rolai.rollOverlay(${JSONObject.quote(system)}, ${JSONObject.quote(notation)}, " +
                 "${JSONObject.quote(inputsJson)}, ${JSONObject.quote(id)}" +
                 (optionsJson?.let { ", ${JSONObject.quote(it)}" } ?: "") + ")",
         )
+        return id
     }
 
     /**
@@ -215,8 +227,9 @@ class HeadlessRoller(
         for (js in calls) webView.evaluateJavascript(js, null)
     }
 
-    private fun handlePayload(payloadJson: String) {
+    private fun handlePayload(callbackId: String, payloadJson: String) {
         if (destroyed) return
+        deliveringId = callbackId
         try {
             val payload = JSONObject(payloadJson)
             val deliverResult = if (payload.optString("kind") == "deck") onDeckResult else onResult
@@ -233,6 +246,8 @@ class HeadlessRoller(
             }
         } catch (e: Exception) {
             onError("payload invalido da WebView: ${e.message}")
+        } finally {
+            deliveringId = null
         }
     }
 
@@ -242,7 +257,7 @@ class HeadlessRoller(
         // onde a WebView e a UI do overlay vivem.
         @JavascriptInterface
         fun onResult(callbackId: String, payloadJson: String) {
-            mainHandler.post { handlePayload(payloadJson) }
+            mainHandler.post { handlePayload(callbackId, payloadJson) }
         }
     }
 }

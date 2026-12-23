@@ -47,6 +47,12 @@ function outlineShadow(color: string): string {
   return `-1px 0 0 ${color}, 1px 0 0 ${color}, 0 -1px 0 ${color}, 0 1px 0 ${color}`;
 }
 
+const SLOTS = [
+  { slot: "1", label: "Primário", face: "20", tilt: -8 },
+  { slot: "2", label: "Secundário", face: "6", tilt: 11 },
+  { slot: "3", label: "Terciário", face: "6", tilt: -4 },
+] as const;
+
 export function SettingsPanel({
   tier,
   theme,
@@ -153,64 +159,28 @@ export function SettingsPanel({
 
       <h3>
         <DiceSectionIcon />
-        Dados (Slots de Cores)
+        Dados
       </h3>
 
-      <div className="dice-slots-nav" role="tablist" aria-label="Slots de cores dos dados">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSlot === "1"}
-          className={`dice-slot-btn${activeSlot === "1" ? " is-active" : ""}`}
-          onClick={() => setActiveSlot("1")}
-        >
-          <span className="dice-slot-indicator" style={{ background: styles["1"].body }} />
-          1 · Primário (Padrão)
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSlot === "2"}
-          className={`dice-slot-btn${activeSlot === "2" ? " is-active" : ""}`}
-          onClick={() => setActiveSlot("2")}
-        >
-          <span className="dice-slot-indicator" style={{ background: styles["2"].body }} />
-          2 · Secundário
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSlot === "3"}
-          className={`dice-slot-btn${activeSlot === "3" ? " is-active" : ""}`}
-          onClick={() => setActiveSlot("3")}
-        >
-          <span className="dice-slot-indicator" style={{ background: styles["3"].body }} />
-          3 · Terciário
-        </button>
-      </div>
-
-      {/* Previa com os 3 dados lado a lado no feltro. Clicar em qualquer dado seleciona o slot. */}
-      <div className="dice-preview" aria-hidden>
-        {(["1", "2", "3"] as const).map((slot) => {
+      {/* A previa E o seletor: havia uma fileira de botoes em cima dizendo o
+          mesmo que os dados embaixo, e no celular ela quebrava em duas. */}
+      <div className="dice-preview" role="tablist" aria-label="Cores dos dados">
+        {SLOTS.map(({ slot, label, face, tilt }) => {
           const s = styles[slot];
           const tex = DICE_TEXTURE_FILES[s.texture];
-          const isSelected = activeSlot === slot;
           return (
-            <div
+            <button
               key={slot}
-              className={`die-preview-container${isSelected ? " is-selected" : ""}`}
+              type="button"
+              role="tab"
+              aria-selected={activeSlot === slot}
+              className="die-slot"
               onClick={() => setActiveSlot(slot)}
-              title={`Configurar Cor ${slot}`}
-              style={{ cursor: "pointer" }}
             >
-              <div
-                className={`die-preview ${slot === "1" ? "" : "die-preview-small"}`}
-                style={{
-                  background: s.body,
-                  transform: `rotate(${slot === "1" ? -8 : slot === "2" ? 11 : -4}deg)`,
-                  outline: isSelected ? "2px solid var(--accent, #38bdf8)" : undefined,
-                  outlineOffset: "4px",
-                }}
+              <span
+                className="die-preview"
+                style={{ background: s.body, transform: `rotate(${tilt}deg)` }}
+                aria-hidden
               >
                 {tex !== null && (
                   <span
@@ -222,16 +192,17 @@ export function SettingsPanel({
                   className="die-preview-num"
                   style={{ color: s.number, textShadow: outlineShadow(s.outline) }}
                 >
-                  {slot === "1" ? "20" : slot === "2" ? "6" : "6"}
+                  {face}
                 </span>
-              </div>
-              <span className="die-preview-slot-badge">Cor {slot}</span>
-            </div>
+              </span>
+              <span className="die-slot-label">{label}</span>
+            </button>
           );
         })}
       </div>
       <p className="settings-hint dice-preview-hint">
-        Notação: use <code>1[3d6]</code>, <code>2[2d6]</code> ou <code>3[1d6]</code> para misturar cores na mesma rolagem.
+        Toque num dado pra mudar a cor dele. Pra misturar cores numa rolagem,
+        escreva <code>1[3d6]+2[2d6]</code>.
       </p>
 
       <div className="settings-row">
@@ -267,7 +238,7 @@ export function SettingsPanel({
         </label>
       </div>
 
-      <div className="settings-row">
+      <div className="settings-row color-row">
         <label className="color-field">
           Corpo
           <input
