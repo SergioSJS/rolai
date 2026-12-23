@@ -6,6 +6,8 @@ e o projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.6.0] — 2026-12-23
+
 ### Adicionado
 - **Rolagens salvas** (`specs/13-rolagens-salvas.md`): dê nome a uma rolagem
   e repita com um toque. Vale pra notação livre e pra qualquer sistema com os
@@ -25,7 +27,6 @@ e o projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - **Ícone novo** em todo lugar: d20 esmeralda calculado a partir da geometria
   do icosaedro (`npm run build:icons -w @rolai/web`). O do launcher tinha uma
   faceta torta e o ícone temático do Android 13+ era um hexágono chapado.
-
 - **Montar rolagem** no leque do Android ganhou ícone de dado; a engrenagem
   sugeria configurações.
 - **Configurações do Android redesenhadas**: um cartão por seção com o valor

@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.6.0",
+    date: "2026-12-23",
+    notes: [
+      "Rolagens salvas: dê nome a uma rolagem e repita com um toque, na web e no Android. Vale para notação livre e para qualquer sistema com os campos preenchidos, com ícone, cor e ordem do seu jeito.",
+      "Dá para salvar direto de uma linha do histórico, e copiar e colar leva suas rolagens do navegador para o app e de volta.",
+      "Android: tocar na bolha abre a bandeja, com a última rolagem, os dados de d4 a d100 e as suas salvas. Quem prefere o leque de botões volta para ele nas configurações.",
+      "Android: depois de rolar, o resultado traz “de novo”, “ajustar” e “salvar”.",
+      "Android: arraste a bolha até o X para desligar o botão flutuante, ou segure para abrir as configurações.",
+      "Android: configurações redesenhadas, com o valor atual de cada seção à vista e a paleta inteira na tela.",
+      "Ícone novo, na web e no Android.",
+      "Corrigido no Android: o app podia fechar sozinho depois de desligar o botão com um resultado na tela, e o dado caía duas vezes em sala depois de mudar a aparência dele.",
+      "Corrigido no Android: as configurações desfaziam a troca de sistema ou a saída da sala feitas pela bolha.",
+    ],
+  },
+  {
     version: "1.5.0",
     date: "2026-08-21",
     notes: [
